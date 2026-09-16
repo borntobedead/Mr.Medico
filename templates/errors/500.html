@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block title %}500 Server Error — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+    <div class="avatar-lg bg-danger-subtle text-danger rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 80px; height: 80px; font-size: 2.5rem;">
+        <i class="fas fa-heart-broken"></i>
+    </div>
+    <h2 class="fw-bold text-danger mb-2">500 — Unexpected Error</h2>
+    <p class="text-muted col-md-5 mx-auto mb-4">An unexpected system error occurred. Any ongoing transaction was rolled back safely.</p>
+    <a href="{{ url_for('dashboard.view_dashboard') }}" class="btn btn-primary rounded-pill px-4">
+        <i class="fas fa-home me-1"></i> Return to Dashboard
+    </a>
+</div>
+{% endblock %}

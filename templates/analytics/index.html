@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+
+{% block title %}Analytics & Insights — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-chart-pie text-primary me-2"></i> Inventory Analytics & Trends</h2>
+        <p class="text-muted mb-0">Visual data breakdown of categories, expiration horizons, and stock depletion.</p>
+    </div>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-outline-primary rounded-pill px-3">
+        <i class="fas fa-file-pdf me-1"></i> Inventory Reports
+    </a>
+</div>
+
+<!-- Overview Stats Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">TOTAL MEDICINES</div>
+                <h3 class="fw-bold mb-0 mt-1">{{ summary.total_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-primary-subtle text-primary"><i class="fas fa-pills"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">SAFE (>90 DAYS)</div>
+                <h3 class="fw-bold mb-0 mt-1 text-success">{{ summary.safe_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-success-subtle text-success"><i class="fas fa-shield-alt"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">EXPIRING (≤30 DAYS)</div>
+                <h3 class="fw-bold mb-0 mt-1 text-warning">{{ summary.expiring_soon }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-warning-subtle text-warning"><i class="fas fa-clock"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">EXPIRED ITEMS</div>
+                <h3 class="fw-bold mb-0 mt-1 text-danger">{{ summary.expired_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-danger-subtle text-danger"><i class="fas fa-trash-alt"></i></div>
+        </div>
+    </div>
+</div>
+
+<!-- Four Charts Grid -->
+<div class="row g-4 mb-4">
+    <!-- 1. Category Breakdown -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="fas fa-pie-chart text-primary me-2"></i> Category Breakdown</h5>
+            <div style="height: 300px;">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Expiry Horizons -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="fas fa-hourglass-half text-info me-2"></i> Expiry Horizons</h5>
+            <div style="height: 300px;">
+                <canvas id="expiryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Stock Health -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="fas fa-boxes text-success me-2"></i> Stock Health Status</h5>
+            <div style="height: 300px;">
+                <canvas id="stockChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Monthly Additions Trend -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="fas fa-chart-line text-primary me-2"></i> Inventory Additions Over Time</h5>
+            <div style="height: 300px;">
+                <canvas id="monthlyChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const breakdown = {{ breakdown | tojson | safe }};
+        initAnalyticsCharts(breakdown);
+    });
+</script>
+{% endblock %}

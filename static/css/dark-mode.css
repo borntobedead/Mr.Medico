@@ -1,0 +1,63 @@
+/* ==========================================================================
+   Mr. Medico - Dark Mode Design Token Overrides
+   ========================================================================== */
+
+[data-theme="dark"] {
+    --bg-body: #090d16;
+    --bg-surface: #111827;
+    --bg-card: #131d31;
+    --bg-sidebar: #0e1526;
+    
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --text-light: #64748b;
+    
+    --border-color: #1e293b;
+    
+    --primary-soft: #172554;
+    --success-soft: #064e3b;
+    --warning-soft: #451a03;
+    --danger-soft: #450a0a;
+    --info-soft: #083344;
+}
+
+[data-theme="dark"] .table {
+    --bs-table-color: var(--text-main);
+    --bs-table-bg: transparent;
+    --bs-table-border-color: var(--border-color);
+}
+
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+
+[data-theme="dark"] .form-control:focus,
+[data-theme="dark"] .form-select:focus {
+    background-color: #1e293b;
+    border-color: var(--primary);
+    color: #f8fafc;
+}
+
+[data-theme="dark"] .modal-content {
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
+    color: var(--text-main);
+}
+
+[data-theme="dark"] .dropdown-menu {
+    background-color: var(--bg-surface);
+    border-color: var(--border-color);
+    color: var(--text-main);
+}
+
+[data-theme="dark"] .dropdown-item {
+    color: var(--text-main);
+}
+
+[data-theme="dark"] .dropdown-item:hover {
+    background-color: var(--primary-soft);
+    color: var(--primary);
+}

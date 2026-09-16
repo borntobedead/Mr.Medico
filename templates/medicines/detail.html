@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ medicine.name }} — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('medicines.index') }}" class="text-decoration-none text-muted small">
+        <i class="fas fa-arrow-left me-1"></i> Back to Medicines Directory
+    </a>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Main Medicine Details -->
+    <div class="col-lg-8">
+        <div class="card card-healthcare p-4 p-md-5 mb-4">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-3 mb-4 pb-3 border-bottom">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <h2 class="fw-bold mb-0">{{ medicine.name }}</h2>
+                        {% if medicine.prescription_required %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Rx Required</span>
+                        {% else %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">OTC</span>
+                        {% endif %}
+                    </div>
+                    <div class="text-muted">
+                        {{ medicine.generic_name or 'No generic salt specified' }}
+                        {% if medicine.brand_name %} • Brand: {{ medicine.brand_name }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('medicines.edit', medicine_id=medicine.id) }}" class="btn btn-outline-primary rounded-pill px-3">
+                        <i class="fas fa-edit me-1"></i> Edit
+                    </a>
+                    <form action="{{ url_for('medicines.delete', medicine_id=medicine.id) }}" method="POST" onsubmit="return confirm('Are you sure you want to permanently delete this medicine record?');" class="d-inline">
+                        <button type="submit" class="btn btn-outline-danger rounded-pill px-3">
+                            <i class="fas fa-trash me-1"></i> Delete
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Status Alerts Banner -->
+            <div class="p-3 rounded-3 mb-4 d-flex align-items-center justify-content-between {{ medicine.status_badge_class }}">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-calendar-check fa-lg me-3"></i>
+                    <div>
+                        <div class="fw-bold">{{ medicine.expiry_status }}</div>
+                        <small>{{ medicine.status_label }}</small>
+                    </div>
+                </div>
+                <div class="text-end fw-bold font-monospace">
+                    {{ medicine.expiry_date.strftime('%d %B %Y') }}
+                </div>
+            </div>
+
+            <!-- Specifications Grid -->
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Dosage / Strength</span>
+                        <div class="fw-bold fs-6 mt-1">{{ medicine.dosage or 'Not specified' }}</div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Form / Presentation</span>
+                        <div class="fw-bold fs-6 mt-1">{{ medicine.form }} ({{ medicine.category | capitalize }})</div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Batch / Lot Number</span>
+                        <div class="fw-bold fs-6 font-monospace mt-1">{{ medicine.batch_number or 'Unspecified' }}</div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Manufacturing Date</span>
+                        <div class="fw-bold fs-6 mt-1">
+                            {{ medicine.manufacturing_date.strftime('%d %b %Y') if medicine.manufacturing_date else 'Not recorded' }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Manufacturer</span>
+                        <div class="fw-bold fs-6 mt-1">{{ medicine.manufacturer or 'Not recorded' }}</div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-4">
+                    <div class="p-3 bg-light rounded-3">
+                        <span class="text-muted small">Assigned Member</span>
+                        <div class="fw-bold fs-6 mt-1">
+                            {% if medicine.family_member %}
+                            <i class="fas fa-user-circle text-primary me-1"></i> {{ medicine.family_member.name }}
+                            {% else %}
+                            Shared Cabinet
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Storage & Usage Notes -->
+            <div class="mb-4">
+                <h6 class="fw-bold mb-2"><i class="fas fa-thermometer-half text-primary me-2"></i> Storage Condition</h6>
+                <p class="text-muted small bg-light p-3 rounded-3">{{ medicine.storage_condition }}</p>
+            </div>
+
+            {% if medicine.notes %}
+            <div class="mb-4">
+                <h6 class="fw-bold mb-2"><i class="fas fa-sticky-note text-warning me-2"></i> Notes & Instructions</h6>
+                <div class="text-muted small bg-light p-3 rounded-3">{{ medicine.notes }}</div>
+            </div>
+            {% endif %}
+
+            <!-- Medical Safety Advisory Footer -->
+            <div class="p-3 border rounded-3 bg-light-subtle small text-muted">
+                <i class="fas fa-shield-alt text-primary me-1"></i> 
+                <strong>Safety Notice:</strong> Please verify medication information with the product packaging, pharmacist, or physician. Expired medicines should not be used and should be disposed of in accordance with local drug safety regulations.
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Stock Management & Packaging Photo -->
+    <div class="col-lg-4">
+        <!-- Stock Control Card -->
+        <div class="card card-healthcare p-4 mb-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-boxes text-primary me-2"></i> Stock Health</h5>
+            
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted small">Current Inventory</span>
+                <span class="fs-4 fw-bold {% if medicine.quantity == 0 %}text-danger{% elif medicine.quantity <= medicine.minimum_stock %}text-warning{% else %}text-success{% endif %}">
+                    {{ medicine.quantity }} {{ medicine.form }}s
+                </span>
+            </div>
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted small">Minimum Threshold</span>
+                <span class="small fw-semibold">{{ medicine.minimum_stock }} {{ medicine.form }}s</span>
+            </div>
+
+            <span class="badge {{ medicine.stock_badge_class }} w-100 py-2 mb-3">{{ medicine.stock_status }}</span>
+
+            <form id="stockForm{{ medicine.id }}" onsubmit="event.preventDefault(); updateStock({{ medicine.id }});">
+                <div class="mb-3">
+                    <label class="form-label small text-muted">Quick Update Quantity</label>
+                    <input type="number" name="quantity" class="form-control text-center fw-bold" value="{{ medicine.quantity }}" min="0" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 rounded-pill py-2">
+                    <i class="fas fa-save me-1"></i> Save Quantity
+                </button>
+            </form>
+        </div>
+
+        <!-- Packaging Image Card -->
+        <div class="card card-healthcare p-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-image text-secondary me-2"></i> Packaging Photo</h5>
+            {% if medicine.image_path %}
+            <div class="text-center">
+                <img src="{{ url_for('static', filename=medicine.image_path) }}" alt="{{ medicine.name }}" class="img-fluid rounded-3 border shadow-sm mb-2" style="max-height: 260px; object-fit: contain;">
+                <div class="text-muted small">Captured Packaging Image</div>
+            </div>
+            {% else %}
+            <div class="text-center py-4 bg-light rounded-3 text-muted">
+                <i class="fas fa-camera fa-2x mb-2"></i>
+                <p class="small mb-0">No packaging image uploaded for this medicine.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

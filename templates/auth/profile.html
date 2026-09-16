@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}User Profile — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card card-healthcare shadow-sm p-4 p-md-5">
+            <div class="d-flex align-items-center mb-4 pb-3 border-bottom">
+                <div class="avatar-lg bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 56px; height: 56px; font-size: 1.5rem;">
+                    <i class="fas fa-user-shield"></i>
+                </div>
+                <div>
+                    <h4 class="fw-bold mb-1">Account & Security Settings</h4>
+                    <p class="text-muted small mb-0">Manage your profile details, contact email, and security password.</p>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('auth.profile') }}">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Username</label>
+                        <input type="text" class="form-control" value="{{ current_user.username }}" disabled>
+                        <div class="form-text small">Usernames cannot be changed.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Full Name</label>
+                        <input type="text" name="full_name" class="form-control" value="{{ current_user.full_name or '' }}" placeholder="Your name">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Email Address</label>
+                        <input type="email" name="email" class="form-control" value="{{ current_user.email }}" required>
+                    </div>
+                </div>
+
+                <h5 class="fw-bold text-secondary mb-3 pt-3 border-top"><i class="fas fa-key me-2 text-primary"></i> Change Password</h5>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-12">
+                        <label class="form-label fw-semibold small">New Password (Leave blank to keep current password)</label>
+                        <input type="password" name="new_password" class="form-control" placeholder="At least 8 chars with letters & numbers">
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('dashboard.view_dashboard') }}" class="btn btn-outline-secondary rounded-pill px-4">Cancel</a>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4"><i class="fas fa-save me-1"></i> Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

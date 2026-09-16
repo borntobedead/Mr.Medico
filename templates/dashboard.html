@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">
+            Hello, {{ current_user.full_name or current_user.username }} 👋
+        </h2>
+        <p class="text-muted mb-0">Here is your medicine cabinet inventory and expiry status snapshot.</p>
+    </div>
+
+    <!-- Quick Actions Bar -->
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('medicines.add') }}" class="btn btn-primary rounded-pill px-3 shadow-sm">
+            <i class="fas fa-plus me-1"></i> Add Medicine
+        </a>
+        <a href="{{ url_for('scanner.index') }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="fas fa-camera me-1"></i> Scan Pack
+        </a>
+        <a href="{{ url_for('restock.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-shopping-cart me-1"></i> Restock
+        </a>
+        <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-file-download me-1"></i> Reports
+        </a>
+    </div>
+</div>
+
+<!-- Key Stat Counters -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">TOTAL MEDS</div>
+                <h3 class="fw-bold mb-0 mt-1">{{ summary.total_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-primary-subtle text-primary">
+                <i class="fas fa-pills"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">SAFE</div>
+                <h3 class="fw-bold mb-0 mt-1 text-success">{{ summary.safe_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-success-subtle text-success">
+                <i class="fas fa-shield-alt"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">EXPIRING SOON</div>
+                <h3 class="fw-bold mb-0 mt-1 text-warning">{{ summary.expiring_soon }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-warning-subtle text-warning">
+                <i class="fas fa-clock"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">EXPIRED</div>
+                <h3 class="fw-bold mb-0 mt-1 text-danger">{{ summary.expired_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-danger-subtle text-danger">
+                <i class="fas fa-calendar-times"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">LOW STOCK</div>
+                <h3 class="fw-bold mb-0 mt-1 text-warning">{{ summary.low_stock_medicines }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-warning-subtle text-warning">
+                <i class="fas fa-battery-quarter"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-2">
+        <div class="stat-card">
+            <div>
+                <div class="text-muted small fw-semibold">THIS MONTH</div>
+                <h3 class="fw-bold mb-0 mt-1 text-info">{{ summary.added_this_month }}</h3>
+            </div>
+            <div class="stat-icon-wrapper bg-info-subtle text-info">
+                <i class="fas fa-plus-circle"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if summary.total_medicines == 0 %}
+<!-- Empty State -->
+<div class="card card-healthcare text-center py-5 px-3 mb-4">
+    <div class="avatar-lg bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center mx-auto mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
+        <i class="fas fa-prescription-bottle-alt"></i>
+    </div>
+    <h4 class="fw-bold mb-2">Your Medicine Cabinet is Empty</h4>
+    <p class="text-muted col-md-6 mx-auto mb-4">Start tracking your medicines, batch details, and expiry dates to avoid waste and stay safe.</p>
+    <div class="d-flex justify-content-center gap-3">
+        <a href="{{ url_for('medicines.add') }}" class="btn btn-primary rounded-pill px-4">
+            <i class="fas fa-plus me-1"></i> Add First Medicine
+        </a>
+        <a href="{{ url_for('scanner.index') }}" class="btn btn-outline-primary rounded-pill px-4">
+            <i class="fas fa-camera me-1"></i> Scan Medicine Pack
+        </a>
+        <form action="{{ url_for('demo.load_sample_data') }}" method="POST" class="d-inline">
+            <button type="submit" class="btn btn-outline-secondary rounded-pill px-4">
+                <i class="fas fa-magic me-1"></i> Load Sample Data
+            </button>
+        </form>
+    </div>
+</div>
+{% else %}
+
+<!-- Main Dashboard Grid -->
+<div class="row g-4 mb-4">
+    <!-- Expiring Soon Overview -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare h-100 p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="fas fa-exclamation-triangle text-warning me-2"></i> Medicines Expiring Soon
+                </h5>
+                <a href="{{ url_for('medicines.index', status='expiring_soon') }}" class="small fw-semibold text-decoration-none">View All</a>
+            </div>
+
+            {% if not expiring_soon %}
+            <div class="text-center py-4 text-muted">
+                <i class="fas fa-check-circle text-success fa-2x mb-2"></i>
+                <p class="mb-0">No medicines expiring in the next 30 days. Great!</p>
+            </div>
+            {% else %}
+            <div class="table-responsive">
+                <table class="table align-middle table-hover mb-0">
+                    <thead class="text-muted small">
+                        <tr>
+                            <th>Medicine</th>
+                            <th>Expiry</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for med in expiring_soon %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="fw-semibold text-decoration-none text-main">
+                                    {{ med.name }}
+                                </a>
+                                <div class="text-muted small">{{ med.category }} • {{ med.form }}</div>
+                            </td>
+                            <td class="small">{{ med.expiry_date.strftime('%d %b %Y') }}</td>
+                            <td>
+                                <span class="badge {{ med.status_badge_class }}">{{ med.expiry_status }}</span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Low Stock Items -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare h-100 p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="fas fa-boxes text-danger me-2"></i> Low Stock & Depleted
+                </h5>
+                <a href="{{ url_for('restock.index') }}" class="small fw-semibold text-decoration-none">Go to Restock</a>
+            </div>
+
+            {% if not low_stock %}
+            <div class="text-center py-4 text-muted">
+                <i class="fas fa-thumbs-up text-success fa-2x mb-2"></i>
+                <p class="mb-0">All items are sufficiently stocked.</p>
+            </div>
+            {% else %}
+            <div class="table-responsive">
+                <table class="table align-middle table-hover mb-0">
+                    <thead class="text-muted small">
+                        <tr>
+                            <th>Medicine</th>
+                            <th>Current Stock</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for med in low_stock %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="fw-semibold text-decoration-none text-main">
+                                    {{ med.name }}
+                                </a>
+                                <div class="text-muted small">Min: {{ med.minimum_stock }}</div>
+                            </td>
+                            <td>
+                                <span class="fw-bold {% if med.quantity == 0 %}text-danger{% else %}text-warning{% endif %}">
+                                    {{ med.quantity }} {{ med.form }}s
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge {{ med.stock_badge_class }}">{{ med.stock_status }}</span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Charts Section -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-chart-pie text-primary me-2"></i> Category Distribution</h5>
+            <div style="height: 280px;">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-chart-bar text-info me-2"></i> Expiry Health Overview</h5>
+            <div style="height: 280px;">
+                <canvas id="expiryChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recently Added List -->
+<div class="card card-healthcare p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0"><i class="fas fa-history text-secondary me-2"></i> Recently Added to Cabinet</h5>
+        <a href="{{ url_for('medicines.index') }}" class="small fw-semibold text-decoration-none">View All Medicines</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table align-middle table-hover mb-0">
+            <thead class="text-muted small">
+                <tr>
+                    <th>Medicine</th>
+                    <th>Category</th>
+                    <th>Quantity</th>
+                    <th>Expiry Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in recently_added %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="fw-semibold text-decoration-none text-main">
+                            {{ med.name }}
+                        </a>
+                        {% if med.dosage %}<span class="text-muted small">({{ med.dosage }})</span>{% endif %}
+                    </td>
+                    <td><span class="badge bg-light text-dark border">{{ med.category | capitalize }}</span></td>
+                    <td>{{ med.quantity }}</td>
+                    <td>{{ med.expiry_date.strftime('%d %b %Y') }}</td>
+                    <td><span class="badge {{ med.status_badge_class }}">{{ med.expiry_status }}</span></td>
+                    <td>
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="btn btn-sm btn-outline-primary rounded-pill">
+                            Details
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if summary.total_medicines > 0 %}
+<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const breakdown = {{ analytics | tojson | safe }};
+        initAnalyticsCharts(breakdown);
+    });
+</script>
+{% endif %}
+{% endblock %}

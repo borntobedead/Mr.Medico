@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+
+{% block title %}Medicines Directory — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">Medicines Directory</h2>
+        <p class="text-muted mb-0">Search, filter, and manage your entire medicine inventory.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('scanner.index') }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="fas fa-camera me-1"></i> Scan Pack
+        </a>
+        <a href="{{ url_for('medicines.add') }}" class="btn btn-primary rounded-pill px-4 shadow-sm">
+            <i class="fas fa-plus me-1"></i> Add Medicine
+        </a>
+    </div>
+</div>
+
+<!-- Search & Filtering Bar -->
+<div class="card card-healthcare p-3 mb-4">
+    <form method="GET" action="{{ url_for('medicines.index') }}" class="row g-2 align-items-center">
+        <!-- Text Search -->
+        <div class="col-md-4">
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
+                <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Search by name, generic, batch..." value="{{ current_search }}">
+            </div>
+        </div>
+
+        <!-- Status Filter -->
+        <div class="col-6 col-md-2">
+            <select name="status" class="form-select">
+                <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Statuses</option>
+                <option value="safe" {% if current_status == 'safe' %}selected{% endif %}>Safe (>90d)</option>
+                <option value="expiring_soon" {% if current_status == 'expiring_soon' %}selected{% endif %}>Expiring Soon (≤30d)</option>
+                <option value="expired" {% if current_status == 'expired' %}selected{% endif %}>Expired</option>
+                <option value="low_stock" {% if current_status == 'low_stock' %}selected{% endif %}>Low Stock</option>
+            </select>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="col-6 col-md-2">
+            <select name="category" class="form-select">
+                <option value="" {% if not current_category %}selected{% endif %}>All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat | capitalize }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Family Filter -->
+        <div class="col-6 col-md-2">
+            <select name="family_member_id" class="form-select">
+                <option value="" {% if not current_family %}selected{% endif %}>All Family</option>
+                {% for fam in family_members %}
+                <option value="{{ fam.id }}" {% if current_family == fam.id|string %}selected{% endif %}>{{ fam.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Sort -->
+        <div class="col-6 col-md-2 d-flex gap-2">
+            <select name="sort" class="form-select">
+                <option value="expiry_asc" {% if current_sort == 'expiry_asc' %}selected{% endif %}>Expiry (Earliest)</option>
+                <option value="expiry_desc" {% if current_sort == 'expiry_desc' %}selected{% endif %}>Expiry (Latest)</option>
+                <option value="name_asc" {% if current_sort == 'name_asc' %}selected{% endif %}>Name (A-Z)</option>
+                <option value="quantity_desc" {% if current_sort == 'quantity_desc' %}selected{% endif %}>Highest Stock</option>
+                <option value="recently_added" {% if current_sort == 'recently_added' %}selected{% endif %}>Recently Added</option>
+            </select>
+            <button type="submit" class="btn btn-primary px-3 rounded-3" title="Filter"><i class="fas fa-filter"></i></button>
+        </div>
+    </form>
+</div>
+
+<!-- Medicines List Table / Cards -->
+<div class="card card-healthcare p-4">
+    {% if not medicines %}
+    <div class="text-center py-5">
+        <div class="avatar-lg bg-light text-muted rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
+            <i class="fas fa-search"></i>
+        </div>
+        <h5 class="fw-bold">No medicines found matching criteria</h5>
+        <p class="text-muted small">Try adjusting your search terms or filters, or add a new medicine.</p>
+        <a href="{{ url_for('medicines.index') }}" class="btn btn-outline-secondary rounded-pill px-3 btn-sm">Clear Filters</a>
+    </div>
+    {% else %}
+    <div class="table-responsive">
+        <table class="table align-middle table-hover">
+            <thead class="text-muted small">
+                <tr>
+                    <th>Medicine</th>
+                    <th>Category</th>
+                    <th>Stock</th>
+                    <th>Batch</th>
+                    <th>Expiry Date</th>
+                    <th>Status</th>
+                    <th>Assigned To</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in medicines %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            {% if med.image_path %}
+                            <img src="{{ url_for('static', filename=med.image_path) }}" alt="{{ med.name }}" class="rounded me-2 object-fit-cover" style="width: 40px; height: 40px;">
+                            {% else %}
+                            <div class="bg-primary-subtle text-primary rounded d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px; font-size: 1rem;">
+                                <i class="fas fa-capsules"></i>
+                            </div>
+                            {% endif %}
+                            <div>
+                                <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="fw-bold text-decoration-none text-main">
+                                    {{ med.name }}
+                                </a>
+                                {% if med.dosage %}<span class="badge bg-light text-secondary border ms-1">{{ med.dosage }}</span>{% endif %}
+                                <div class="text-muted small">
+                                    {{ med.generic_name or med.brand_name or med.form }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td><span class="badge bg-light text-dark border">{{ med.category | capitalize }}</span></td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 fw-bold" data-bs-toggle="modal" data-bs-target="#stockModal{{ med.id }}" title="Click to adjust stock">
+                            <span class="{{ med.stock_badge_class }} badge rounded-pill">
+                                {{ med.quantity }} {{ med.form }}s <i class="fas fa-edit ms-1" style="font-size: 0.65rem;"></i>
+                            </span>
+                        </button>
+                    </td>
+                    <td class="small text-muted font-monospace">{{ med.batch_number or '—' }}</td>
+                    <td class="small fw-semibold">{{ med.expiry_date.strftime('%d %b %Y') }}</td>
+                    <td><span class="badge {{ med.status_badge_class }}">{{ med.expiry_status }}</span></td>
+                    <td>
+                        {% if med.family_member %}
+                        <span class="badge bg-secondary-subtle text-secondary"><i class="fas fa-user me-1"></i> {{ med.family_member.name }}</span>
+                        {% else %}
+                        <span class="text-muted small">Cabinet</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-light rounded-circle" type="button" data-bs-toggle="dropdown">
+                                <i class="fas fa-ellipsis-v"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                <li><a class="dropdown-item" href="{{ url_for('medicines.detail', medicine_id=med.id) }}"><i class="fas fa-eye me-2 text-info"></i> View Details</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('medicines.edit', medicine_id=med.id) }}"><i class="fas fa-edit me-2 text-warning"></i> Edit Medicine</a></li>
+                                <li>
+                                    <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#stockModal{{ med.id }}">
+                                        <i class="fas fa-boxes me-2 text-primary"></i> Update Stock
+                                    </button>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form action="{{ url_for('medicines.delete', medicine_id=med.id) }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this medicine?');">
+                                        <button type="submit" class="dropdown-item text-danger"><i class="fas fa-trash me-2"></i> Delete</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- Stock Update Modal for this medicine (Preserved from script.js) -->
+                <div class="modal fade" id="stockModal{{ med.id }}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-sm">
+                        <div class="modal-content rounded-4 border-0 shadow">
+                            <div class="modal-header border-bottom">
+                                <h6 class="modal-title fw-bold">Update Stock: {{ med.name }}</h6>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <form id="stockForm{{ med.id }}" onsubmit="event.preventDefault(); updateStock({{ med.id }});">
+                                    <div class="mb-3">
+                                        <label class="form-label small text-muted">Current Quantity ({{ med.form }}s)</label>
+                                        <input type="number" name="quantity" class="form-control form-control-lg text-center fw-bold" value="{{ med.quantity }}" min="0" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2">
+                                        <i class="fas fa-save me-1"></i> Save Stock
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

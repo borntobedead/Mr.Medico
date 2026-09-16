@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+
+{% block title %}Inventory Reports — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-file-alt text-primary me-2"></i> Inventory Reports</h2>
+        <p class="text-muted mb-0">Generate, print, or export comprehensive medicine inventory and expiry audits.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('reports.download_csv') }}" class="btn btn-outline-success rounded-pill px-4">
+            <i class="fas fa-file-csv me-1"></i> Export CSV
+        </a>
+        <a href="{{ url_for('reports.print_report') }}" target="_blank" class="btn btn-primary rounded-pill px-4 shadow-sm">
+            <i class="fas fa-print me-1"></i> Printable Report
+        </a>
+    </div>
+</div>
+
+<!-- Report Summary Card -->
+<div class="card card-healthcare p-4 mb-4">
+    <h5 class="fw-bold mb-3">Cabinet Summary Snapshot</h5>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <div class="p-3 bg-light rounded-3 text-center">
+                <div class="text-muted small">Total Medicines</div>
+                <h3 class="fw-bold mb-0 text-primary">{{ report_data.summary.total_medicines }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 bg-light rounded-3 text-center">
+                <div class="text-muted small">Safe Items</div>
+                <h3 class="fw-bold mb-0 text-success">{{ report_data.summary.safe_medicines }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 bg-light rounded-3 text-center">
+                <div class="text-muted small">Expiring Soon</div>
+                <h3 class="fw-bold mb-0 text-warning">{{ report_data.summary.expiring_soon }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 bg-light rounded-3 text-center">
+                <div class="text-muted small">Expired Items</div>
+                <h3 class="fw-bold mb-0 text-danger">{{ report_data.summary.expired_medicines }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Preview Table -->
+<div class="card card-healthcare p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Report Preview</h5>
+        <span class="text-muted small">Generated: {{ report_data.generated_at }}</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table align-middle table-hover small">
+            <thead class="text-muted">
+                <tr>
+                    <th>Medicine</th>
+                    <th>Generic Salt</th>
+                    <th>Category</th>
+                    <th>Stock</th>
+                    <th>Batch</th>
+                    <th>Expiry Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in report_data.medicines %}
+                <tr>
+                    <td class="fw-bold">{{ med.name }}</td>
+                    <td>{{ med.generic_name or '—' }}</td>
+                    <td>{{ med.category | capitalize }}</td>
+                    <td>{{ med.quantity }} {{ med.form }}s</td>
+                    <td class="font-monospace">{{ med.batch_number or '—' }}</td>
+                    <td>{{ med.expiry_date.strftime('%d %b %Y') }}</td>
+                    <td><span class="badge {{ med.status_badge_class }}">{{ med.expiry_status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

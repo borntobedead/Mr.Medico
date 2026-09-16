@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Expiry Calendar — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-calendar-alt text-primary me-2"></i> Medicine Expiry Calendar</h2>
+        <p class="text-muted mb-0">Visual monthly calendar highlighting days when medicines expire.</p>
+    </div>
+
+    <!-- Month Navigation Controls -->
+    <div class="d-flex align-items-center gap-2">
+        <a href="{{ url_for('calendar.index', year=prev_year, month=prev_month) }}" class="btn btn-outline-secondary rounded-circle" style="width: 38px; height: 38px;">
+            <i class="fas fa-chevron-left"></i>
+        </a>
+        <span class="fs-5 fw-bold px-3 text-primary">{{ month_name }} {{ year }}</span>
+        <a href="{{ url_for('calendar.index', year=next_year, month=next_month) }}" class="btn btn-outline-secondary rounded-circle" style="width: 38px; height: 38px;">
+            <i class="fas fa-chevron-right"></i>
+        </a>
+        <a href="{{ url_for('calendar.index') }}" class="btn btn-outline-primary rounded-pill px-3 ms-2">Today</a>
+    </div>
+</div>
+
+<!-- Calendar Grid -->
+<div class="card card-healthcare shadow-sm p-3 p-md-4">
+    <div class="table-responsive">
+        <table class="table table-bordered text-center align-top mb-0" style="table-layout: fixed;">
+            <thead class="bg-light text-muted small">
+                <tr>
+                    <th class="py-2 text-danger">Sun</th>
+                    <th class="py-2">Mon</th>
+                    <th class="py-2">Tue</th>
+                    <th class="py-2">Wed</th>
+                    <th class="py-2">Thu</th>
+                    <th class="py-2">Fri</th>
+                    <th class="py-2 text-primary">Sat</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for week in month_matrix %}
+                <tr>
+                    {% for day in week %}
+                    <td class="p-2 position-relative {% if day == 0 %}bg-light opacity-25{% endif %}" style="height: 110px;">
+                        {% if day != 0 %}
+                            {% set date_str = '%04d-%02d-%02d'|format(year, month, day) %}
+                            {% set is_today = (today.year == year and today.month == month and today.day == day) %}
+                            
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold small {% if is_today %}badge bg-primary rounded-circle{% endif %}">
+                                    {{ day }}
+                                </span>
+                            </div>
+
+                            {% if date_str in events %}
+                                {% set day_meds = events[date_str] %}
+                                <button type="button" class="btn btn-sm btn-danger text-white w-100 p-1 text-truncate rounded-2 small mt-1 shadow-xs" onclick='openDayModal("{{ date_str }}", {{ day_meds | tojson | safe }})' title="Click to view expiring medicines">
+                                    <i class="fas fa-exclamation-circle me-1"></i> {{ day_meds|length }} Expiring
+                                </button>
+                                <div class="small text-truncate text-muted mt-1" style="font-size: 0.72rem;">
+                                    {{ day_meds[0].name }}
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Day Details Popup Modal -->
+<div class="modal fade" id="dayExpiryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-calendar-day text-danger me-2"></i> Expiry on <span id="modalDateTitle"></span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0" id="modalMedicinesList">
+                <!-- Dynamically populated list -->
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
+{% endblock %}

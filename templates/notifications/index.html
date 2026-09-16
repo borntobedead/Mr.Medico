@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% block title %}Notifications — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">
+            <i class="fas fa-bell text-primary me-2"></i> Notification Center
+            {% if unread_count > 0 %}
+            <span class="badge bg-danger rounded-pill fs-6 align-middle">{{ unread_count }} New</span>
+            {% endif %}
+        </h2>
+        <p class="text-muted mb-0">Automated alerts for medicine expirations, critical 7-day deadlines, and stock depletion.</p>
+    </div>
+
+    {% if unread_count > 0 %}
+    <form action="{{ url_for('notifications.mark_all_read') }}" method="POST">
+        <button type="submit" class="btn btn-outline-secondary rounded-pill px-3 btn-sm">
+            <i class="fas fa-check-double me-1"></i> Mark All as Read
+        </button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="card card-healthcare p-4">
+    {% if not notifications %}
+    <div class="text-center py-5">
+        <div class="avatar-lg bg-light text-muted rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
+            <i class="fas fa-bell-slash"></i>
+        </div>
+        <h5 class="fw-bold">You're all caught up!</h5>
+        <p class="text-muted small">No notifications or expiry alerts currently in your inbox.</p>
+    </div>
+    {% else %}
+    <div class="list-group list-group-flush">
+        {% for notif in notifications %}
+        <div class="list-group-item py-3 px-2 d-flex align-items-center justify-content-between border-bottom {% if not notif.is_read %}bg-light-subtle rounded-3{% endif %}">
+            <div class="d-flex align-items-center">
+                <div class="avatar-md bg-light rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                    <i class="{{ notif.icon }}"></i>
+                </div>
+                <div>
+                    <div class="fw-semibold {% if not notif.is_read %}text-primary{% else %}text-main{% endif %}">
+                        {{ notif.message }}
+                    </div>
+                    <div class="text-muted small">
+                        <i class="far fa-clock me-1"></i> {{ notif.created_at.strftime('%d %b %Y, %I:%M %p') }}
+                        {% if notif.medicine %}
+                        • <a href="{{ url_for('medicines.detail', medicine_id=notif.medicine.id) }}" class="text-decoration-none">View {{ notif.medicine.name }}</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                {% if not notif.is_read %}
+                <form action="{{ url_for('notifications.mark_read', notification_id=notif.id) }}" method="POST">
+                    <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Mark Read">
+                        <i class="fas fa-check"></i>
+                    </button>
+                </form>
+                {% else %}
+                <span class="badge bg-light text-muted border">Read</span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

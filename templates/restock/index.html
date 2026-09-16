@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block title %}Restock Checklist — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-shopping-cart text-warning me-2"></i> Restock Checklist</h2>
+        <p class="text-muted mb-0">Automatically generated list of medicines that are depleted or below your minimum threshold.</p>
+    </div>
+</div>
+
+<!-- Critical Restock List -->
+<div class="card card-healthcare p-4 mb-4">
+    <h5 class="fw-bold mb-3 text-danger"><i class="fas fa-exclamation-triangle me-2"></i> Restock Required ({{ restock_list|length }})</h5>
+
+    {% if not restock_list %}
+    <div class="text-center py-5">
+        <div class="avatar-lg bg-success-subtle text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
+            <i class="fas fa-check-double"></i>
+        </div>
+        <h5 class="fw-bold text-success">All Caught Up!</h5>
+        <p class="text-muted small col-md-6 mx-auto mb-0">None of your medicines are running low. All inventory items are above their configured minimum stock thresholds.</p>
+    </div>
+    {% else %}
+    <div class="table-responsive">
+        <table class="table align-middle table-hover">
+            <thead class="text-muted small">
+                <tr>
+                    <th>Medicine</th>
+                    <th>Current Stock</th>
+                    <th>Min Threshold</th>
+                    <th>Status</th>
+                    <th class="text-end">Quick Restock Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in restock_list %}
+                <tr class="{% if med.quantity == 0 %}table-danger-subtle{% endif %}">
+                    <td>
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="fw-bold text-decoration-none text-main">
+                            {{ med.name }}
+                        </a>
+                        <div class="text-muted small">{{ med.generic_name or med.category }}</div>
+                    </td>
+                    <td>
+                        <span class="fw-bold fs-6 {% if med.quantity == 0 %}text-danger{% else %}text-warning{% endif %}">
+                            {{ med.quantity }} {{ med.form }}s
+                        </span>
+                    </td>
+                    <td><span class="text-muted small">{{ med.minimum_stock }} {{ med.form }}s</span></td>
+                    <td><span class="badge {{ med.stock_badge_class }}">{{ med.stock_status }}</span></td>
+                    <td class="text-end">
+                        <form action="{{ url_for('restock.add_stock', medicine_id=med.id) }}" method="POST" class="d-inline-flex align-items-center gap-2">
+                            <input type="number" name="add_quantity" class="form-control form-control-sm text-center" style="width: 70px;" value="10" min="1">
+                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3">
+                                <i class="fas fa-plus me-1"></i> Add Stock
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Sufficiently Stocked Medicines Reference -->
+<div class="card card-healthcare p-4">
+    <h5 class="fw-bold mb-3 text-secondary"><i class="fas fa-boxes me-2"></i> Sufficiently Stocked Reference</h5>
+    <div class="table-responsive">
+        <table class="table align-middle table-hover text-muted small mb-0">
+            <thead>
+                <tr>
+                    <th>Medicine</th>
+                    <th>Current Quantity</th>
+                    <th>Minimum Setting</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in in_stock %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="text-decoration-none text-main fw-semibold">
+                            {{ med.name }}
+                        </a>
+                    </td>
+                    <td><span class="text-success fw-bold">{{ med.quantity }} {{ med.form }}s</span></td>
+                    <td>{{ med.minimum_stock }} {{ med.form }}s</td>
+                    <td><span class="badge bg-success-subtle text-success">Adequate</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

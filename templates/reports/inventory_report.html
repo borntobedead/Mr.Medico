@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mr. Medico — Medicine Inventory Audit Report</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #1e293b; }
+        @media print {
+            .no-print { display: none !important; }
+            body { font-size: 11pt; }
+        }
+    </style>
+</head>
+<body class="p-5">
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">💊 Mr. Medico</h2>
+            <div class="text-muted small">Smart Medicine Management Platform • Inventory Audit Report</div>
+        </div>
+        <div class="text-end">
+            <div class="small fw-semibold">Audit Generated:</div>
+            <div class="text-muted small">{{ report_data.generated_at }}</div>
+            <div class="small text-muted">Owner: {{ current_user.full_name or current_user.username }}</div>
+        </div>
+    </div>
+
+    <!-- Summary Numbers -->
+    <div class="row g-3 mb-4">
+        <div class="col-3">
+            <div class="p-2 border rounded text-center">
+                <div class="small text-muted">Total Medicines</div>
+                <div class="fs-5 fw-bold">{{ report_data.summary.total_medicines }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2 border rounded text-center">
+                <div class="small text-muted">Safe Items</div>
+                <div class="fs-5 fw-bold text-success">{{ report_data.summary.safe_medicines }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2 border rounded text-center">
+                <div class="small text-muted">Expiring Soon</div>
+                <div class="fs-5 fw-bold text-warning">{{ report_data.summary.expiring_soon }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2 border rounded text-center">
+                <div class="small text-muted">Expired Items</div>
+                <div class="fs-5 fw-bold text-danger">{{ report_data.summary.expired_medicines }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print Action Button (Hidden during print) -->
+    <div class="mb-4 no-print text-end">
+        <button onclick="window.print()" class="btn btn-primary px-4 rounded-pill">
+            Print / Save as PDF
+        </button>
+    </div>
+
+    <!-- Inventory Table -->
+    <table class="table table-bordered table-striped align-middle small">
+        <thead class="table-light">
+            <tr>
+                <th>#</th>
+                <th>Medicine Name</th>
+                <th>Generic Salt</th>
+                <th>Category / Form</th>
+                <th>Batch #</th>
+                <th>Stock</th>
+                <th>Expiry Date</th>
+                <th>Status</th>
+                <th>Assigned To</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in report_data.medicines %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td class="fw-bold">{{ m.name }} {% if m.dosage %}({{ m.dosage }}){% endif %}</td>
+                <td>{{ m.generic_name or '—' }}</td>
+                <td>{{ m.category | capitalize }} • {{ m.form }}</td>
+                <td class="font-monospace">{{ m.batch_number or '—' }}</td>
+                <td class="fw-bold">{{ m.quantity }}</td>
+                <td>{{ m.expiry_date.strftime('%d %b %Y') }}</td>
+                <td>{{ m.expiry_status }}</td>
+                <td>{{ m.family_member.name if m.family_member else 'Shared' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="mt-4 pt-3 border-top text-muted small text-center">
+        Report generated from Mr. Medico Cabinet Database. Verify details against medication labels.
+    </div>
+</body>
+</html>

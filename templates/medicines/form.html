@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if medicine %}Edit {{ medicine.name }}{% else %}Add New Medicine{% endif %} — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('medicines.index') }}" class="text-decoration-none text-muted small">
+        <i class="fas fa-arrow-left me-1"></i> Back to Medicines
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card card-healthcare shadow-sm p-4 p-md-5">
+            <div class="d-flex align-items-center mb-4 pb-3 border-bottom">
+                <div class="avatar-lg bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 56px; height: 56px; font-size: 1.5rem;">
+                    <i class="fas fa-{% if medicine %}edit{% else %}plus-circle{% endif %}"></i>
+                </div>
+                <div>
+                    <h4 class="fw-bold mb-1">{% if medicine %}Edit Medicine Record{% else %}Add Medicine to Cabinet{% endif %}</h4>
+                    <p class="text-muted small mb-0">Fill in accurate medication details, batch code, and expiration dates.</p>
+                </div>
+            </div>
+
+            <form method="POST" enctype="multipart/form-data">
+                <!-- Section 1: Identification -->
+                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-info-circle me-1"></i> Basic Identification</h6>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Medicine / Trade Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Dolo 650 or Augmentin" value="{{ medicine.name if medicine else '' }}" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Generic / Active Salt Name</label>
+                        <input type="text" name="generic_name" class="form-control" placeholder="e.g. Paracetamol" value="{{ medicine.generic_name if medicine else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Brand Name</label>
+                        <input type="text" name="brand_name" class="form-control" placeholder="e.g. Micro Labs" value="{{ medicine.brand_name if medicine else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Manufacturer</label>
+                        <input type="text" name="manufacturer" class="form-control" placeholder="e.g. GlaxoSmithKline" value="{{ medicine.manufacturer if medicine else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Category</label>
+                        <select name="category" class="form-select">
+                            {% for cat in categories %}
+                            <option value="{{ cat }}" {% if medicine and medicine.category == cat %}selected{% endif %}>{{ cat | capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Section 2: Dosage, Form & Inventory -->
+                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-cubes me-1"></i> Dosage, Form & Stock</h6>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Dosage / Strength</label>
+                        <input type="text" name="dosage" class="form-control" placeholder="e.g. 650mg, 10ml, 5mcg" value="{{ medicine.dosage if medicine else '' }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Package Form</label>
+                        <input type="text" name="form" class="form-control" placeholder="e.g. Strip, Bottle, Vial" value="{{ medicine.form if medicine else 'Strip' }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Current Quantity <span class="text-danger">*</span></label>
+                        <input type="number" name="quantity" class="form-control" min="0" value="{{ medicine.quantity if medicine else 10 }}" required>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Minimum Stock Alert</label>
+                        <input type="number" name="minimum_stock" class="form-control" min="0" value="{{ medicine.minimum_stock if medicine else 5 }}" required>
+                    </div>
+                </div>
+
+                <!-- Section 3: Batch, Manufacturing & Expiry -->
+                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-calendar-alt me-1"></i> Batch & Expiry Timeline</h6>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Batch / Lot Number</label>
+                        <input type="text" name="batch_number" class="form-control font-monospace" placeholder="e.g. B24098A" value="{{ medicine.batch_number if medicine else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Manufacturing Date</label>
+                        <input type="date" name="manufacturing_date" class="form-control" value="{{ medicine.manufacturing_date.strftime('%Y-%m-%d') if medicine and medicine.manufacturing_date else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Expiry Date <span class="text-danger">*</span></label>
+                        <input type="date" name="expiry_date" class="form-control" value="{{ medicine.expiry_date.strftime('%Y-%m-%d') if medicine and medicine.expiry_date else '' }}" required>
+                    </div>
+                </div>
+
+                <!-- Section 4: Assignment & Storage -->
+                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-user-friends me-1"></i> Assignment & Storage</h6>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Assign to Family Member</label>
+                        <select name="family_member_id" class="form-select">
+                            <option value="">Shared Household Cabinet</option>
+                            {% for fam in family_members %}
+                            <option value="{{ fam.id }}" {% if medicine and medicine.family_member_id == fam.id %}selected{% endif %}>
+                                {{ fam.name }} ({{ fam.relationship }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small">Storage Instructions</label>
+                        <input type="text" name="storage_condition" class="form-control" value="{{ medicine.storage_condition if medicine else 'Store in a cool, dry place away from direct sunlight' }}">
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="prescription_required" id="rxCheck" {% if medicine and medicine.prescription_required %}checked{% endif %}>
+                            <label class="form-check-label small fw-semibold" for="rxCheck">
+                                Prescription Required (Rx Only)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Packaging Image (Optional)</label>
+                        <input type="file" name="image" class="form-control" accept="image/*">
+                        {% if medicine and medicine.image_path %}
+                        <div class="form-text small mt-1">Current Image: <a href="{{ url_for('static', filename=medicine.image_path) }}" target="_blank">View File</a></div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Special Notes & Doctor Instructions</label>
+                        <textarea name="notes" class="form-control" rows="3" placeholder="Take after meal, daily morning, etc.">{{ medicine.notes if medicine else '' }}</textarea>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                    <a href="{{ url_for('medicines.index') }}" class="btn btn-outline-secondary rounded-pill px-4">Cancel</a>
+                    <button type="submit" class="btn btn-primary rounded-pill px-5">
+                        <i class="fas fa-save me-1"></i> {% if medicine %}Save Changes{% else %}Save Medicine{% endif %}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

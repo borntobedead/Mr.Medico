@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block title %}Mr. Medico AI Assistant — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card card-healthcare shadow-sm p-4">
+            <!-- Header -->
+            <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                <div class="d-flex align-items-center">
+                    <div class="avatar-md bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 46px; height: 46px; font-size: 1.35rem;">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <div>
+                        <h4 class="fw-bold mb-0">Mr. Medico AI Copilot</h4>
+                        <span class="text-muted small"><i class="fas fa-circle text-success me-1" style="font-size: 0.5rem;"></i> Grounded Inventory & Educational Assistant</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Suggested Prompt Pills -->
+            <div class="mb-3">
+                <span class="small text-muted me-2">Suggested:</span>
+                <div class="d-inline-flex flex-wrap gap-2 mt-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" onclick="sendPreset('Which medicines are expiring this month?')">
+                        📅 Expiring this month?
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" onclick="sendPreset('Which medicines are already expired?')">
+                        ⚠️ Any expired medicines?
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-warning rounded-pill" onclick="sendPreset('Which medicines are low on stock?')">
+                        📦 Low stock items?
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="sendPreset('Give me an inventory summary.')">
+                        📊 Inventory summary
+                    </button>
+                </div>
+            </div>
+
+            <!-- Chat Messages Viewport -->
+            <div id="chatMessages" class="p-3 bg-light rounded-4 overflow-y-auto mb-3" style="height: 420px;">
+                <!-- Initial Welcome Bubble -->
+                <div class="d-flex mb-3 justify-content-start">
+                    <div class="p-3 rounded-4 shadow-sm bg-card text-main border rounded-bottom-start-0" style="max-width: 80%;">
+                        <span class="badge bg-primary-subtle text-primary mb-1"><i class="fas fa-robot me-1"></i> Mr. Medico AI</span><br>
+                        Hello <strong>{{ current_user.full_name or current_user.username }}</strong>! I am your AI medicine inventory copilot.<br><br>
+                        Ask me anything about your medicines, upcoming expirations, stock shortages, or general educational questions.<br><br>
+                        <em>⚠️ Notice: I am an inventory tracking assistant and cannot diagnose diseases or recommend prescription changes.</em>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Typing Indicator -->
+            <div id="typingIndicator" class="d-flex align-items-center text-muted small mb-2 ps-2" style="display: none !important;">
+                <div class="spinner-grow spinner-grow-sm text-primary me-2" role="status"></div>
+                <span>Mr. Medico is reviewing your cabinet...</span>
+            </div>
+
+            <!-- Input Box -->
+            <form onsubmit="event.preventDefault(); sendAiMessage();" class="d-flex gap-2">
+                <input type="text" id="aiChatInput" class="form-control form-control-lg rounded-pill ps-4" placeholder="Ask about expiring medicines, stock, or drug details..." autocomplete="off">
+                <button type="submit" class="btn btn-primary rounded-circle" style="width: 48px; height: 48px;" title="Send Message">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/ai_chat.js') }}"></script>
+{% endblock %}

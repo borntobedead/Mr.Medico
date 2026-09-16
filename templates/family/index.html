@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+
+{% block title %}Family Profiles — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-user-friends text-primary me-2"></i> Family Medicine Profiles</h2>
+        <p class="text-muted mb-0">Organize medicines by family member to avoid mixing up prescriptions.</p>
+    </div>
+    <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#addFamilyModal">
+        <i class="fas fa-user-plus me-1"></i> Add Member
+    </button>
+</div>
+
+<!-- Family Members Grid -->
+<div class="row g-4 mb-4">
+    {% for data in member_data %}
+    {% set member = data.member %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card card-healthcare p-4 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center">
+                    <div class="avatar-md bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 44px; height: 44px;">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0">{{ member.name }}</h5>
+                        <span class="badge bg-light text-primary border">{{ member.relationship }}</span>
+                    </div>
+                </div>
+
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-light rounded-circle" type="button" data-bs-toggle="dropdown">
+                        <i class="fas fa-ellipsis-v"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#editFamilyModal{{ member.id }}">
+                                <i class="fas fa-edit me-2 text-warning"></i> Edit Profile
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form action="{{ url_for('family.delete', member_id=member.id) }}" method="POST" onsubmit="return confirm('Remove this member? Their medicines will be unassigned but not deleted.');">
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="fas fa-trash me-2"></i> Delete
+                                </button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            {% if member.notes %}
+            <p class="small text-muted mb-3"><i class="fas fa-info-circle me-1"></i> {{ member.notes }}</p>
+            {% endif %}
+
+            <div class="mt-auto">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-semibold text-secondary">Assigned Medicines</span>
+                    <span class="badge bg-primary rounded-pill">{{ data.total_count }}</span>
+                </div>
+
+                {% if not data.medicines %}
+                <p class="small text-muted my-2">No medicines assigned yet.</p>
+                {% else %}
+                <ul class="list-unstyled small mb-0">
+                    {% for med in data.medicines[:4] %}
+                    <li class="py-1 d-flex justify-content-between">
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="text-decoration-none text-main text-truncate" style="max-width: 180px;">
+                            • {{ med.name }}
+                        </a>
+                        <span class="badge {{ med.status_badge_class }}" style="font-size: 0.65rem;">{{ med.expiry_status }}</span>
+                    </li>
+                    {% endfor %}
+                    {% if data.total_count > 4 %}
+                    <li class="py-1 text-muted small">+ {{ data.total_count - 4 }} more medicines</li>
+                    {% endif %}
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Member Modal -->
+    <div class="modal fade" id="editFamilyModal{{ member.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold">Edit Member: {{ member.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form action="{{ url_for('family.edit', member_id=member.id) }}" method="POST">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Name</label>
+                            <input type="text" name="name" class="form-control" value="{{ member.name }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Relationship</label>
+                            <select name="relationship" class="form-select">
+                                <option value="Me" {% if member.relationship == 'Me' %}selected{% endif %}>Me</option>
+                                <option value="Mother" {% if member.relationship == 'Mother' %}selected{% endif %}>Mother</option>
+                                <option value="Father" {% if member.relationship == 'Father' %}selected{% endif %}>Father</option>
+                                <option value="Child" {% if member.relationship == 'Child' %}selected{% endif %}>Child</option>
+                                <option value="Spouse" {% if member.relationship == 'Spouse' %}selected{% endif %}>Spouse</option>
+                                <option value="Other" {% if member.relationship == 'Other' %}selected{% endif %}>Other</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Health / Prescription Notes</label>
+                            <textarea name="notes" class="form-control" rows="2">{{ member.notes }}</textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top">
+                        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    {% if not member_data %}
+    <div class="col-12 text-center py-5 card card-healthcare">
+        <div class="avatar-lg bg-light text-muted rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
+            <i class="fas fa-users"></i>
+        </div>
+        <h5 class="fw-bold">No Family Profiles Created</h5>
+        <p class="text-muted small col-md-6 mx-auto mb-3">Create profiles for family members (Mother, Father, Child) to group and track individual prescriptions.</p>
+        <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#addFamilyModal">
+            <i class="fas fa-plus me-1"></i> Add First Member
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Shared / Unassigned Cabinet Items -->
+{% if unassigned %}
+<div class="card card-healthcare p-4">
+    <h5 class="fw-bold mb-3 text-secondary"><i class="fas fa-clinic-medical me-2"></i> Shared Household Medicines (Unassigned)</h5>
+    <div class="d-flex flex-wrap gap-2">
+        {% for med in unassigned %}
+        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="btn btn-sm btn-light border rounded-pill text-main">
+            {{ med.name }} <span class="badge {{ med.status_badge_class }} ms-1">{{ med.expiry_status }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Add Member Modal -->
+<div class="modal fade" id="addFamilyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold"><i class="fas fa-user-plus text-primary me-2"></i> Add Family Profile</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url_for('family.add') }}" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Member Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Mother (Sunita)" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Relationship</label>
+                        <select name="relationship" class="form-select">
+                            <option value="Me">Me (Self)</option>
+                            <option value="Mother" selected>Mother</option>
+                            <option value="Father">Father</option>
+                            <option value="Child">Child</option>
+                            <option value="Spouse">Spouse</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Health / Medical Notes</label>
+                        <textarea name="notes" class="form-control" rows="2" placeholder="e.g. Hypertension, Penicillin allergy"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4">Save Member</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

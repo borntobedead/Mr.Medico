@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+
+{% block title %}Scan Medicine Packaging — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1"><i class="fas fa-camera text-primary me-2"></i> Camera Medicine Scanner</h2>
+    <p class="text-muted mb-0">Capture or upload medicine packaging to automatically extract name, batch, dosage, and expiry dates.</p>
+</div>
+
+<div class="row g-4">
+    <!-- Camera Viewport & Capture Options -->
+    <div class="col-lg-5">
+        <div class="card card-healthcare p-4 text-center">
+            <h5 class="fw-bold mb-3">Capture Packaging</h5>
+
+            <!-- Viewport Container -->
+            <div class="position-relative bg-dark rounded-4 overflow-hidden mb-3 d-flex align-items-center justify-content-center" style="min-height: 280px; max-height: 340px;">
+                <!-- Placeholder when camera is off -->
+                <div id="cameraPlaceholder" class="text-white-50 p-4">
+                    <i class="fas fa-camera-retro fa-3x mb-3 text-secondary"></i>
+                    <p class="small mb-0">Open your device camera or upload a clear photo of the medicine box/strip.</p>
+                </div>
+
+                <!-- Video Stream Feed -->
+                <video id="cameraVideo" autoplay playsinline class="w-100 h-100 object-fit-cover" style="display: none;"></video>
+
+                <!-- Snapshot Preview -->
+                <img id="snapshotPreview" class="w-100 h-100 object-fit-contain" style="display: none;" alt="Snapshot preview">
+
+                <!-- Hidden Canvas for capture -->
+                <canvas id="captureCanvas" style="display: none;"></canvas>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="d-flex justify-content-center gap-2 mb-3">
+                <button type="button" id="btnStartCamera" class="btn btn-primary rounded-pill px-4" onclick="startCamera()">
+                    <i class="fas fa-video me-1"></i> Open Camera
+                </button>
+                <button type="button" id="btnCapture" class="btn btn-success rounded-pill px-4" style="display: none;" onclick="captureSnapshot()">
+                    <i class="fas fa-camera me-1"></i> Take Photo
+                </button>
+            </div>
+
+            <!-- Or File Upload Option -->
+            <div class="position-relative my-3">
+                <hr class="text-muted">
+                <span class="position-absolute top-50 start-50 translate-middle px-3 bg-card text-muted small fw-semibold">OR UPLOAD PHOTO</span>
+            </div>
+
+            <div>
+                <label for="fileInput" class="btn btn-outline-secondary rounded-pill px-4 w-100 py-2">
+                    <i class="fas fa-cloud-upload-alt me-2"></i> Select Image from Device
+                </label>
+                <input type="file" id="fileInput" accept="image/*" class="d-none" onchange="handleFileUpload(event)">
+                <div class="form-text small mt-2">Supports JPG, PNG, WEBP (Max 8 MB)</div>
+            </div>
+
+            <!-- Scanning Spinner & Loading Indicator -->
+            <div id="scanLoading" class="mt-4 p-3 bg-light rounded-3" style="display: none;">
+                <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+                <span class="fw-semibold text-primary">Scanning medicine packaging... Extracting information...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Verification & Confirmation Form -->
+    <div class="col-lg-7">
+        <div id="verificationSection" class="card card-healthcare p-4 p-md-5" style="display: none;">
+            <!-- Mandatory Safety Callout -->
+            <div class="alert alert-warning border-warning d-flex align-items-center rounded-3 mb-4" role="alert">
+                <i class="fas fa-exclamation-triangle fa-2x me-3 text-warning"></i>
+                <div class="small">
+                    <strong>Please verify the extracted information before saving:</strong>
+                    OCR and AI vision are assistant tools and must be manually cross-checked against the actual packaging.
+                </div>
+            </div>
+
+            <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
+
+            <form method="POST" action="{{ url_for('medicines.add') }}">
+                <!-- Hidden image path to attach captured photo to record -->
+                <input type="hidden" name="image_path" id="medImagePath">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-7">
+                        <label class="form-label fw-semibold small">Medicine Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="medName" class="form-control" required>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold small">Generic / Salt Name</label>
+                        <input type="text" name="generic_name" id="medGeneric" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Dosage / Strength</label>
+                        <input type="text" name="dosage" id="medDosage" class="form-control" placeholder="e.g. 500mg">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Category</label>
+                        <select name="category" id="medCategory" class="form-select">
+                            {% for cat in categories %}
+                            <option value="{{ cat }}">{{ cat | capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Form</label>
+                        <input type="text" name="form" id="medForm" class="form-control" value="Strip">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Batch Number</label>
+                        <input type="text" name="batch_number" id="medBatch" class="form-control font-monospace">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Manufacturing Date</label>
+                        <input type="date" name="manufacturing_date" id="medMfgDate" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Expiry Date <span class="text-danger">*</span></label>
+                        <input type="date" name="expiry_date" id="medExpDate" class="form-control" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Quantity</label>
+                        <input type="number" name="quantity" id="medQty" class="form-control" min="0" value="10" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Minimum Stock Alert</label>
+                        <input type="number" name="minimum_stock" class="form-control" min="0" value="5" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Assign to Family</label>
+                        <select name="family_member_id" class="form-select">
+                            <option value="">Shared Cabinet</option>
+                            {% for fam in family_members %}
+                            <option value="{{ fam.id }}">{{ fam.name }} ({{ fam.relationship }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Storage Instructions</label>
+                        <input type="text" name="storage_condition" id="medStorage" class="form-control" value="Store in a cool, dry place">
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="location.reload()">Cancel</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-5">
+                        <i class="fas fa-check-circle me-1"></i> Confirm & Save to Cabinet
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Initial Placeholder Card for Verification -->
+        <div id="initialVerificationPlaceholder" class="card card-healthcare p-5 text-center text-muted">
+            <i class="fas fa-file-invoice fa-3x mb-3 text-secondary"></i>
+            <h5 class="fw-bold text-secondary">Awaiting Scanned Image</h5>
+            <p class="small mb-0 col-md-8 mx-auto">Once you capture or upload a medicine package photo, the extracted details will appear here for your review and confirmation.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+<script>
+    // Toggle placeholder when verification section opens
+    const observer = new MutationObserver(() => {
+        const sec = document.getElementById('verificationSection');
+        const ph = document.getElementById('initialVerificationPlaceholder');
+        if (sec.style.display !== 'none') {
+            ph.style.display = 'none';
+        }
+    });
+    observer.observe(document.getElementById('verificationSection'), { attributes: true, attributeFilter: ['style'] });
+</script>
+{% endblock %}

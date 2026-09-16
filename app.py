@@ -109,8 +109,11 @@ def create_app(config_name=None):
         
     # Create DB tables
     with app.app_context():
-        # Ensure instance directory for SQLite
-        os.makedirs(os.path.join(app.root_path, 'instance'), exist_ok=True)
+        try:
+            if not (os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV')):
+                os.makedirs(os.path.join(app.root_path, 'instance'), exist_ok=True)
+        except OSError:
+            pass
         db.create_all()
         
     return app

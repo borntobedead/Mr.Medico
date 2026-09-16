@@ -13,8 +13,11 @@ else:
     INSTANCE_DIR = BASE_DIR / "instance"
     UPLOAD_DIR = BASE_DIR / 'static' / 'uploads' / 'medicines'
 
-INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
 
 class Config:
     """Base application configuration."""

@@ -62,6 +62,9 @@ def test_rate_limiter():
 def test_privacy_export(app, auth_client, test_user):
     """Verifies that privacy export produces valid GDPR-compliant JSON data vault."""
     with app.app_context():
+        from models.family import FamilyMember
+        fam = FamilyMember(user_id=test_user.id, name="Mom", relationship="Mother")
+        db.session.add(fam)
         med = Medicine(
             user_id=test_user.id,
             name="Paracetamol Vault Test",
@@ -80,3 +83,6 @@ def test_privacy_export(app, auth_client, test_user):
     assert 'medicines' in data
     assert len(data['medicines']) >= 1
     assert any(m['name'] == 'Paracetamol Vault Test' for m in data['medicines'])
+    assert 'family_profiles' in data
+    assert len(data['family_profiles']) == 1
+    assert data['family_profiles'][0]['name'] == 'Mom'

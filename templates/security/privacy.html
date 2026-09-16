@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Privacy Vault & Data Controls — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-user-shield text-primary me-2"></i> Privacy Center & Data Controls</h2>
+        <p class="text-muted mb-0">Full control over your personal medicine records, active sessions, and data sovereignty.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('security.index') }}" class="btn btn-outline-secondary rounded-pill px-4">
+            <i class="fas fa-shield-alt me-1"></i> Security Center
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Data Sovereignty & Export -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare p-4 shadow-sm mb-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-download text-success me-2"></i> Export Your Data Vault</h5>
+            <p class="text-muted small">Download a portable copy of all your medicine records, family profiles, notifications, and scan history in open, standardized JSON format.</p>
+            
+            <div class="p-3 rounded-3 mb-3" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2);">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Stored Medicines</span>
+                    <span class="fw-bold text-success">{{ medicines_count }} items</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Family Profiles</span>
+                    <span class="fw-bold text-success">{{ family_count }} profiles</span>
+                </div>
+                <div class="d-flex justify-content-between small">
+                    <span class="text-muted">Notifications</span>
+                    <span class="fw-bold text-success">{{ notifs_count }} alerts</span>
+                </div>
+            </div>
+
+            <a href="{{ url_for('security.export_data') }}" class="btn btn-success rounded-pill px-4">
+                <i class="fas fa-file-download me-1"></i> Download My Data (JSON)
+            </a>
+        </div>
+
+        <!-- Active Sessions -->
+        <div class="card card-healthcare p-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-laptop text-primary me-2"></i> Active Device Sessions</h5>
+            <div class="p-3 stat-snapshot-card rounded-3 mb-2 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-3">
+                    <i class="fas fa-desktop fa-lg text-primary"></i>
+                    <div>
+                        <div class="fw-bold small">Current Browser Session</div>
+                        <div class="text-muted small" style="font-size: 0.75rem;">Verified HTTPS • SameSite Strict Cookie</div>
+                    </div>
+                </div>
+                <span class="badge bg-success rounded-pill">Active Now</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Account Purge & Danger Zone -->
+    <div class="col-lg-6">
+        <div class="card card-healthcare border-danger p-4 shadow-sm">
+            <h5 class="fw-bold text-danger mb-3"><i class="fas fa-exclamation-triangle me-2"></i> Danger Zone: Delete Account</h5>
+            <p class="text-muted small">Once you delete your account, there is no going back. All of your medicine inventories, expiry reminders, family member data, and passport records will be permanently and irreversibly purged from our database.</p>
+
+            <form action="{{ url_for('security.delete_account') }}" method="POST" onsubmit="return confirm('WARNING: Are you absolutely sure you want to permanently delete your account and all data?');">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Enter your password to confirm:</label>
+                    <input type="password" name="password" class="form-control" required placeholder="Your current password">
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Type <span class="text-danger fw-bold">DELETE</span> to confirm:</label>
+                    <input type="text" name="confirmation" class="form-control" required placeholder="Type DELETE">
+                </div>
+
+                <button type="submit" class="btn btn-danger rounded-pill px-4">
+                    <i class="fas fa-trash-alt me-1"></i> Permanently Delete My Account
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

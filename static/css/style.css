@@ -173,6 +173,18 @@ body {
     box-shadow: var(--shadow-sm);
 }
 
+.stat-snapshot-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-sm);
+    transition: var(--transition);
+}
+
+.stat-snapshot-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
 .stat-icon-wrapper {
     width: 3.25rem;
     height: 3.25rem;

@@ -31,8 +31,10 @@ class Medicine(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    # Relationship to notifications
+    # Relationships
     notifications = db.relationship('Notification', backref='medicine', lazy='dynamic', cascade='all, delete-orphan')
+    batches = db.relationship('Batch', backref='medicine', lazy='dynamic', cascade='all, delete-orphan', order_by='Batch.expiry_date.asc()')
+    timeline_events = db.relationship('MedicineTimeline', backref='medicine', lazy='dynamic', cascade='all, delete-orphan', order_by='MedicineTimeline.created_at.desc()')
     
     @property
     def days_until_expiry(self) -> int:

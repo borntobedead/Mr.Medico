@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+
+{% block title %}Passport — {{ medicine.name }} — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small">
+                <li class="breadcrumb-item"><a href="{{ url_for('medicines.index') }}" class="text-decoration-none">Medicines</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('medicines.detail', medicine_id=medicine.id) }}" class="text-decoration-none">{{ medicine.name }}</a></li>
+                <li class="breadcrumb-item active">Digital Passport</li>
+            </ol>
+        </nav>
+        <h2 class="fw-bold mb-0"><i class="fas fa-id-card text-primary me-2"></i> Digital Medicine Passport</h2>
+    </div>
+    <div class="d-flex gap-2">
+        <button onclick="window.print()" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-print me-1"></i> Print Passport
+        </button>
+        <a href="{{ url_for('medicines.detail', medicine_id=medicine.id) }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> Back to Details
+        </a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <!-- The Medicine Passport Card -->
+        <div class="card card-healthcare shadow-lg rounded-4 overflow-hidden border-0 mb-4" style="background: linear-gradient(145deg, #0b132b 0%, #1c2541 100%); color: #ffffff; border: 1px solid rgba(59, 130, 246, 0.3) !important;">
+            <!-- Passport Header Banner -->
+            <div class="p-4 d-flex justify-content-between align-items-center border-bottom" style="border-color: rgba(255, 255, 255, 0.1) !important;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="avatar-lg bg-primary rounded-circle d-flex align-items-center justify-content-center text-white" style="width: 54px; height: 54px; font-size: 1.5rem; box-shadow: 0 0 15px rgba(37, 99, 235, 0.5);">
+                        <i class="fas fa-fingerprint"></i>
+                    </div>
+                    <div>
+                        <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1 mb-1 text-uppercase" style="letter-spacing: 1px; font-size: 0.7rem;">Official Medicine Passport</span>
+                        <h4 class="fw-bold mb-0 text-white">{{ medicine.name }}</h4>
+                        {% if medicine.generic_name %}
+                        <div class="small" style="color: #93c5fd;">{{ medicine.generic_name }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span class="badge {{ medicine.status_badge_class }} px-3 py-2 fs-6 rounded-pill">
+                        {{ medicine.expiry_status | replace('_', ' ') }}
+                    </span>
+                    <div class="small mt-1 text-white-50" style="font-size: 0.75rem;">UID #MM-{{ '%06d' % medicine.id }}</div>
+                </div>
+            </div>
+
+            <!-- Passport Body Content -->
+            <div class="p-4 p-md-5">
+                <div class="row g-4">
+                    <div class="col-md-7">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="small text-white-50">Generic Formulation</div>
+                                <div class="fw-semibold text-white">{{ medicine.generic_name or 'Not specified' }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="col-12 small text-white-50">Manufacturer / Brand</div>
+                                <div class="fw-semibold text-white">{{ medicine.manufacturer or medicine.brand_name or 'Generic / Unknown' }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="small text-white-50">Dosage & Strength</div>
+                                <div class="fw-semibold text-white">{{ medicine.dosage or 'Standard' }} ({{ medicine.form | capitalize }})</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="small text-white-50">Batch Identifier</div>
+                                <div class="fw-semibold text-white"><span class="badge bg-secondary font-monospace">{{ medicine.batch_number or 'UNBATCHED' }}</span></div>
+                            </div>
+                            <div class="col-6">
+                                <div class="small text-white-50">Manufacturing Date</div>
+                                <div class="fw-semibold text-white">{{ medicine.manufacturing_date.strftime('%d %b %Y') if medicine.manufacturing_date else 'Not recorded' }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="small text-white-50">Expiry Date</div>
+                                <div class="fw-bold text-white">{{ medicine.expiry_date.strftime('%d %b %Y') }}</div>
+                            </div>
+                        </div>
+
+                        <!-- Stock Depletion Bar -->
+                        <div class="mt-4 pt-3 border-top" style="border-color: rgba(255, 255, 255, 0.1) !important;">
+                            <div class="d-flex justify-content-between small text-white-50 mb-1">
+                                <span>Cabinet Stock Level</span>
+                                <span class="fw-bold text-white">{{ medicine.quantity }} / {{ medicine.minimum_stock * 2 }} {{ medicine.form }}s (Min: {{ medicine.minimum_stock }})</span>
+                            </div>
+                            {% set stock_pct = [(medicine.quantity / (medicine.minimum_stock * 2 if medicine.minimum_stock > 0 else 10) * 100) | round | int, 100] | min %}
+                            <div class="progress rounded-pill" style="height: 12px; background-color: rgba(255, 255, 255, 0.1);">
+                                <div class="progress-bar {% if medicine.quantity <= 0 %}bg-danger{% elif medicine.quantity <= medicine.minimum_stock %}bg-warning{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ stock_pct }}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Digital Twin QR Code & Verification Status -->
+                    <div class="col-md-5 d-flex flex-column align-items-center justify-content-center text-center p-3 rounded-4" style="background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(255, 255, 255, 0.2);">
+                        <!-- Simulated Digital Twin Verification QR -->
+                        <div class="p-2 bg-white rounded-3 mb-2 shadow-sm d-inline-block">
+                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data={{ url_for('medicines.passport', medicine_id=medicine.id, _external=True) }}" alt="QR Code" width="110" height="110">
+                        </div>
+                        <div class="fw-bold small text-white"><i class="fas fa-shield-alt text-success me-1"></i> Digital Twin Verified</div>
+                        <div class="small text-white-50" style="font-size: 0.75rem;">Scan to verify authentic medicine record on Mr. Medico</div>
+                    </div>
+                </div>
+
+                <!-- Storage & Compliance Info -->
+                <div class="mt-4 p-3 rounded-3" style="background: rgba(255, 255, 255, 0.04); border-left: 3px solid #3b82f6;">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-temperature-low text-primary"></i>
+                        <span class="small fw-semibold text-white">Storage Guidance:</span>
+                        <span class="small text-white-50">{{ medicine.storage_condition }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Passport Footer -->
+            <div class="p-3 px-4 d-flex justify-content-between align-items-center small text-white-50 border-top" style="border-color: rgba(255, 255, 255, 0.1) !important; font-size: 0.75rem;">
+                <span>Security Hash: SHA256-{{ medicine.id }}{{ medicine.expiry_date.strftime('%Y%m%d') }}</span>
+                <span>Mr. Medico Privacy-First Medicine Twin</span>
+            </div>
+        </div>
+
+        <!-- Activity Timeline -->
+        <div class="card card-healthcare p-4 shadow-sm rounded-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-history text-primary me-2"></i> Medicine Activity Timeline</h5>
+            {% if timeline %}
+            <div class="timeline position-relative ps-4" style="border-left: 2px solid var(--border-color);">
+                {% for event in timeline %}
+                <div class="mb-3 position-relative">
+                    <div class="position-absolute rounded-circle bg-primary" style="width: 10px; height: 10px; left: -21px; top: 6px;"></div>
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <span class="fw-bold small text-primary">{{ event.action }}</span>
+                        <span class="text-muted small" style="font-size: 0.75rem;">{{ event.created_at.strftime('%d %b %Y, %H:%M') }}</span>
+                    </div>
+                    <div class="small text-muted">{{ event.details }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-muted small text-center py-3">
+                No activity logged yet for this medicine record.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

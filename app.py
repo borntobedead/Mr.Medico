@@ -13,6 +13,7 @@ from models import User
 from routes import (
     auth_bp,
     dashboard_bp,
+    today_bp,
     medicines_bp,
     scanner_bp,
     calendar_bp,
@@ -23,7 +24,8 @@ from routes import (
     ai_bp,
     reports_bp,
     demo_bp,
-    api_bp
+    api_bp,
+    security_bp
 )
 from services.notification_service import NotificationService
 
@@ -64,6 +66,7 @@ def create_app(config_name=None):
         
         navigation = [
             {'name': 'Dashboard', 'endpoint': 'dashboard.view_dashboard', 'icon': 'fas fa-tachometer-alt'},
+            {'name': 'Today Action', 'endpoint': 'today.index', 'icon': 'fas fa-calendar-check'},
             {'name': 'Medicines', 'endpoint': 'medicines.index', 'icon': 'fas fa-pills'},
             {'name': 'Scan Medicine', 'endpoint': 'scanner.index', 'icon': 'fas fa-camera'},
             {'name': 'Expiry Calendar', 'endpoint': 'calendar.index', 'icon': 'fas fa-calendar-alt'},
@@ -73,6 +76,7 @@ def create_app(config_name=None):
             {'name': 'Mr. Medico AI', 'endpoint': 'ai.index', 'icon': 'fas fa-robot'},
             {'name': 'Restock List', 'endpoint': 'restock.index', 'icon': 'fas fa-shopping-cart'},
             {'name': 'Reports', 'endpoint': 'reports.index', 'icon': 'fas fa-file-alt'},
+            {'name': 'Security & Privacy', 'endpoint': 'security.index', 'icon': 'fas fa-shield-alt'},
         ]
         
         return {
@@ -82,9 +86,20 @@ def create_app(config_name=None):
             'unread_notifications_count': unread_count
         }
         
+    # HTTP Security Headers (OWASP recommendations)
+    @app.after_request
+    def set_security_headers(response):
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Permissions-Policy'] = 'camera=(self), microphone=(), geolocation=()'
+        return response
+
     # Register blueprints
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(today_bp)
     app.register_blueprint(medicines_bp)
     app.register_blueprint(scanner_bp)
     app.register_blueprint(calendar_bp)
@@ -96,6 +111,7 @@ def create_app(config_name=None):
     app.register_blueprint(reports_bp)
     app.register_blueprint(demo_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(security_bp)
     
     # Custom Error Handlers
     @app.errorhandler(404)

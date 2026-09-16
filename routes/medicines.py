@@ -1,12 +1,15 @@
 import os
 import uuid
 from datetime import datetime, date
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, abort, Response
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from database import db
 from models.medicine import Medicine
 from models.family import FamilyMember
+from models.batch import Batch
+from models.timeline import MedicineTimeline
+from services.csv_service import CSVImportService
 
 medicines_bp = Blueprint('medicines', __name__)
 
@@ -178,6 +181,22 @@ def add():
         db.session.add(medicine)
         db.session.commit()
         
+        # Record timeline event
+        MedicineTimeline.record(medicine.id, current_user.id, 'CREATED', f"Added to cabinet with quantity {medicine.quantity} {medicine.form}")
+        
+        # Create initial batch if batch number provided
+        if medicine.batch_number:
+            batch = Batch(
+                medicine_id=medicine.id,
+                batch_number=medicine.batch_number,
+                manufacturing_date=medicine.manufacturing_date,
+                expiry_date=medicine.expiry_date,
+                initial_quantity=medicine.quantity,
+                current_quantity=medicine.quantity
+            )
+            db.session.add(batch)
+            db.session.commit()
+        
         flash(f"Medicine '{medicine.name}' added successfully!", 'success')
         return redirect(url_for('medicines.detail', medicine_id=medicine.id))
         
@@ -188,6 +207,15 @@ def add():
 def detail(medicine_id: int):
     medicine = Medicine.query.filter_by(id=medicine_id, user_id=current_user.id).first_or_404()
     return render_template('medicines/detail.html', medicine=medicine)
+
+@medicines_bp.route('/medicines/<int:medicine_id>/passport')
+@login_required
+def passport(medicine_id: int):
+    medicine = Medicine.query.filter_by(id=medicine_id, user_id=current_user.id).first_or_404()
+    MedicineTimeline.record(medicine.id, current_user.id, 'PASSPORT_VIEWED', "Digital Medicine Passport accessed")
+    batches = medicine.batches.all()
+    timeline = medicine.timeline_events.limit(15).all()
+    return render_template('medicines/passport.html', medicine=medicine, batches=batches, timeline=timeline)
 
 @medicines_bp.route('/medicines/<int:medicine_id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -291,3 +319,131 @@ def update_stock(medicine_id: int):
         })
     except (TypeError, ValueError):
         return jsonify({'success': False, 'error': 'Invalid quantity provided.'}), 400
+
+@medicines_bp.route('/medicines/import', methods=['GET'])
+@login_required
+def import_csv():
+    """Renders the smart CSV import portal."""
+    return render_template('medicines/import.html')
+
+@medicines_bp.route('/medicines/import/template', methods=['GET'])
+@login_required
+def import_template():
+    """Generates and downloads a standardized sample CSV template for bulk medicine import."""
+    csv_data = CSVImportService.get_sample_csv()
+    return Response(
+        csv_data,
+        mimetype='text/csv',
+        headers={
+            'Content-Disposition': 'attachment; filename=mr_medico_sample_inventory.csv',
+            'Content-Type': 'text/csv; charset=utf-8'
+        }
+    )
+
+@medicines_bp.route('/medicines/import/preview', methods=['POST'])
+@login_required
+def import_preview():
+    """Parses and validates CSV input, checking format, headers, dates, and duplicates."""
+    content = ""
+    if 'file' in request.files:
+        file = request.files['file']
+        if file and file.filename != '':
+            try:
+                content = file.read().decode('utf-8-sig', errors='replace')
+            except Exception as e:
+                return jsonify({'success': False, 'error': f'Failed to read file: {str(e)}'}), 400
+    elif request.is_json:
+        data = request.get_json() or {}
+        content = data.get('content', '')
+    elif request.form.get('csv_text'):
+        content = request.form.get('csv_text')
+
+    if not content or not content.strip():
+        return jsonify({'success': False, 'error': 'No CSV content provided. Please upload a file or paste CSV text.'}), 400
+
+    existing_medicines = Medicine.query.filter_by(user_id=current_user.id).all()
+    preview_result = CSVImportService.parse_csv_content(content, existing_medicines)
+    return jsonify(preview_result)
+
+@medicines_bp.route('/medicines/import/confirm', methods=['POST'])
+@login_required
+def import_confirm():
+    """Commits validated medicine rows to database with activity timeline and batch tracking."""
+    data = request.get_json() or {}
+    items = data.get('items', [])
+    if not items:
+        return jsonify({'success': False, 'error': 'No items provided for import.'}), 400
+
+    imported_count = 0
+    errors = []
+
+    for item in items:
+        name = item.get('name', '').strip()
+        expiry_str = item.get('expiry_date', '').strip()
+        if not name or not expiry_str:
+            continue
+
+        try:
+            exp_date = datetime.strptime(expiry_str, '%Y-%m-%d').date()
+        except ValueError:
+            exp_date = CSVImportService.parse_flexible_date(expiry_str)
+            if not exp_date:
+                errors.append(f"Skipped '{name}': Invalid expiry date format.")
+                continue
+
+        qty = max(0, int(item.get('quantity', 1)))
+        category = item.get('category', 'other')
+        if category not in CSVImportService.ALLOWED_CATEGORIES:
+            category = 'other'
+
+        storage_cond = item.get('storage_location', '').strip() or item.get('storage_condition', '').strip() or None
+        med = Medicine(
+            user_id=current_user.id,
+            name=name,
+            generic_name=item.get('generic_name', '').strip() or '',
+            category=category,
+            dosage=item.get('dosage', '').strip() or '',
+            form=category,
+            quantity=qty,
+            expiry_date=exp_date,
+            batch_number=item.get('batch_number', '').strip() or '',
+            manufacturer=item.get('manufacturer', '').strip() or '',
+            storage_condition=storage_cond or 'Store in a cool, dry place away from direct sunlight',
+            notes=item.get('notes', '').strip() or ''
+        )
+        db.session.add(med)
+        db.session.flush()
+
+        # Add initial batch record if batch number is present
+        if med.batch_number:
+            batch = Batch(
+                medicine_id=med.id,
+                batch_number=med.batch_number,
+                expiry_date=med.expiry_date,
+                initial_quantity=med.quantity,
+                current_quantity=med.quantity
+            )
+            db.session.add(batch)
+
+        # Log timeline record
+        MedicineTimeline.record(
+            med.id,
+            current_user.id,
+            'IMPORTED',
+            f"Imported via Smart CSV batch (Initial stock: {med.quantity})"
+        )
+
+        imported_count += 1
+
+    try:
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'imported_count': imported_count,
+            'skipped_count': len(errors),
+            'errors': errors,
+            'message': f"Successfully imported {imported_count} medicines into your cabinet."
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': f"Database transaction failed: {str(e)}"}), 500

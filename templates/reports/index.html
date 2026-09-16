@@ -23,26 +23,26 @@
     <h5 class="fw-bold mb-3">Cabinet Summary Snapshot</h5>
     <div class="row g-3">
         <div class="col-md-3">
-            <div class="p-3 bg-light rounded-3 text-center">
-                <div class="text-muted small">Total Medicines</div>
+            <div class="stat-snapshot-card p-3 rounded-3 text-center">
+                <div class="text-muted small mb-1">Total Medicines</div>
                 <h3 class="fw-bold mb-0 text-primary">{{ report_data.summary.total_medicines }}</h3>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="p-3 bg-light rounded-3 text-center">
-                <div class="text-muted small">Safe Items</div>
+            <div class="stat-snapshot-card p-3 rounded-3 text-center">
+                <div class="text-muted small mb-1">Safe Items</div>
                 <h3 class="fw-bold mb-0 text-success">{{ report_data.summary.safe_medicines }}</h3>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="p-3 bg-light rounded-3 text-center">
-                <div class="text-muted small">Expiring Soon</div>
+            <div class="stat-snapshot-card p-3 rounded-3 text-center">
+                <div class="text-muted small mb-1">Expiring Soon</div>
                 <h3 class="fw-bold mb-0 text-warning">{{ report_data.summary.expiring_soon }}</h3>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="p-3 bg-light rounded-3 text-center">
-                <div class="text-muted small">Expired Items</div>
+            <div class="stat-snapshot-card p-3 rounded-3 text-center">
+                <div class="text-muted small mb-1">Expired Items</div>
                 <h3 class="fw-bold mb-0 text-danger">{{ report_data.summary.expired_medicines }}</h3>
             </div>
         </div>

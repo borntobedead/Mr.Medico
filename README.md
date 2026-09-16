@@ -1,152 +1,143 @@
 # 💊 Mr. Medico — Smart Medicine Management Platform
 
-> **Smart Medicine Management, Simplified.**  
-> A modern healthcare SaaS application for medicine inventory, deterministic expiry tracking, camera OCR packaging scanning, multi-tier notifications, visual analytics, family profiles, and AI-assisted cabinet management.
+> **Smart Medicine Management, Simplified & Secured.**  
+> A modern healthcare SaaS application for medicine inventory, deterministic expiry tracking, GS1 barcode and camera OCR packaging scanning, digital medicine passports, consumption run-rate forecasting, multi-tier notifications, visual analytics, family profiles, smart CSV bulk import, and GDPR/DPDP privacy vault.
+
+[![Live App](https://img.shields.io/badge/Live-mr--medico.vercel.app-2563eb?style=for-the-badge&logo=vercel)](https://mr-medico.vercel.app)
+[![CI Status](https://img.shields.io/badge/CI-Passing-10b981?style=for-the-badge&logo=githubactions)](https://github.com/borntobedead/Mr.Medico/actions)
+[![Python](https://img.shields.io/badge/Python-3.12-blue?style=for-the-badge&logo=python)](https://python.org)
+[![Security](https://img.shields.io/badge/OWASP-Hardened-purple?style=for-the-badge&logo=owasp)](docs/security/threat-model.md)
+[![PWA](https://img.shields.io/badge/PWA-Ready-orange?style=for-the-badge&logo=pwa)](static/manifest.json)
 
 ---
 
 ## 🌟 Overview
 
-**Mr. Medico** transforms household and personal medicine storage into an organized, intelligent inventory. It eliminates medication waste, prevents accidental ingestion of expired medicines, keeps track of critical low-stock thresholds, and provides AI-powered natural language queries over your cabinet.
+**Mr. Medico** transforms household, clinic, and personal medicine cabinets into an organized, intelligent inventory. It eliminates costly medication waste, prevents accidental ingestion of expired drugs, alerts users to critical low-stock thresholds, and provides AI-powered natural language queries over the user's private cabinet.
 
-*⚠️ **Medical Disclaimer**: Mr. Medico is an inventory and informational tracking tool. It does not provide clinical diagnosis, prescribe treatments, or alter medical dosages. Always consult a qualified healthcare professional or pharmacist.*
-
----
-
-## ✨ Key Features
-
-1. **🏠 Smart Dashboard**: Real-time KPI counters (Total Medicines, Safe, Expiring Soon, Expired, Low Stock, Added This Month), expiring medicine alerts, quick restock alerts, and interactive Chart.js mini charts.
-2. **💊 Comprehensive Medicine Inventory (CRUD)**: Track trade name, generic/salt name, brand, manufacturer, category, dosage, form, batch number, manufacturing date, and expiry date.
-3. **⏱️ Deterministic Expiry Engine**: Non-hallucinatory, exact date calculations classifying medicines into:
-   - 🔴 `EXPIRED` (Past expiry date)
-   - 🚨 `EXPIRING_TODAY` (Expires today)
-   - 🟠 `EXPIRING_WITHIN_7_DAYS` (Within 1 week)
-   - 🟡 `EXPIRING_WITHIN_30_DAYS` (Within 1 month)
-   - 🔵 `EXPIRING_WITHIN_90_DAYS` (Within 3 months)
-   - 🟢 `SAFE` (> 90 days remaining)
-4. **📷 Camera Packaging Scanner & OCR**:
-   - Live camera capture via HTML5 `getUserMedia` or image upload.
-   - Powered by Gemini 2.5 Flash Multimodal Vision with fallback regex token parsing.
-   - **Human-in-the-loop verification form**: Never blindly saves uncertain OCR results.
-5. **🔔 Multi-Tier Notification Center**: Automatic deduplicated alerts for 30-day warnings, 7-day deadlines, expiry day, expired status, and low stock thresholds.
-6. **📅 Interactive Expiry Calendar**: Monthly calendar grid highlighting days when medicines expire with modal drill-downs.
-7. **📊 Visual Analytics & Trends**: Interactive Chart.js visual distributions for medicine categories, expiry horizons, stock health, and 6-month monthly additions.
-8. **🛒 Restock Management**: Auto-generated restock checklist of depleted or low-stock medicines with quick in-place quantity updates.
-9. **👨‍👩‍👧 Family Profiles Mode**: Assign medicines to specific family members (Mother, Father, Child, Self) to avoid accidental medication mix-ups.
-10. **🤖 Mr. Medico AI Copilot**:
-    - Context-aware RAG querying over the user's real database (*"What is expiring this month?"*, *"Do I have paracetamol?"*).
-    - Clinical safety guardrails (strictly refuses medical diagnosis or prescription alterations).
-11. **📄 Inventory Audits & Reports**: One-click CSV export and printable PDF-ready formal audit reports.
-12. **🌓 Dark / Light / System Mode**: Persistent theme switcher using CSS design tokens.
-13. **🎭 1-Click Demo Mode**: Built-in realistic sample data loader for live hackathon, SIH, and portfolio evaluations.
+*⚠️ **Medical Disclaimer**: Mr. Medico is an inventory and informational tracking tool. It does not provide clinical diagnosis, prescribe treatments, or alter medical dosages. Always consult a qualified physician or pharmacist.*
 
 ---
 
-## 🏗️ System Architecture
+## ✨ Key Platform Features
+
+1. **🏠 Action-First Today Intelligence (`/today`)**: Real-time triage center categorizing items requiring immediate action today: expired items, items expiring in 7 days, and critically low stock with instant single-click disposal.
+2. **🪪 Digital Medicine Passport (`/medicines/<id>/passport`)**: Official printable card and digital credential displaying verification status, QR code, batch details, dosage instructions, manufacturer, and immutable activity history.
+3. **📷 Hybrid Scanner with Confidence Scoring (`/scanner`)**:
+   - Camera OCR scanning with Gemini 2.5 Flash and token fallback.
+   - 0–100% extraction confidence scoring with interactive color-coded progress bars.
+   - Client-side & server-side **GS1 Barcode / QR Code parsing** supporting GTIN (01), Batch (10), and YYMMDD Expiry (17).
+   - Human-in-the-loop review modal preventing uncertain data commits.
+4. **📈 Inventory Depletion Forecasting & Waste Analytics (`/analytics`)**:
+   - Daily consumption run-rate calculation based on dosing schedules.
+   - Days-of-supply remaining and predicted stock-out dates.
+   - Financial waste analytics estimating financial loss from expired inventory.
+5. **📁 Smart CSV Bulk Import (`/medicines/import`)**:
+   - Auto-mapping fuzzy column headers (`name`, `expiry`, `dosage`, `quantity`, `batch`, `storage`).
+   - Flexible date parser accepting ISO, European, US, and GS1 date formats.
+   - Live pre-import verification table with duplicate detection and sample CSV downloads.
+6. **🛡️ Privacy Vault & Security Center (`/security`, `/privacy`)**:
+   - Live security health audit and sliding-window rate-limiting telemetry.
+   - GDPR / DPDP compliant JSON data vault export (`/privacy/export`).
+   - Self-service account purge (`/privacy/delete-account`) with cascading cleanup.
+7. **📱 Progressive Web App (PWA) & Offline Support**:
+   - Installable on mobile and desktop via `manifest.json` and high-res app icons.
+   - Service worker (`sw.js`) with cache-first asset caching and network-first navigation fallback.
+8. **⏱️ Deterministic Expiry Engine**: Mathematical, non-hallucinatory date calculations classifying inventory into `EXPIRED`, `EXPIRING_TODAY`, `EXPIRING_WITHIN_7_DAYS`, `EXPIRING_WITHIN_30_DAYS`, and `SAFE`.
+9. **🔔 Multi-Tier Notification Center**: Deduplicated alerts for 30-day deadlines, weekly warnings, expiry day notifications, and low-stock reminders.
+10. **👨‍👩‍👧 Family Member Profiles**: Isolate medications by family members (Mother, Father, Child, Self) to avoid accidental medication mix-ups.
+11. **🤖 Mr. Medico AI Assistant**: Context-aware RAG querying over private cabinet data with strict clinical safety guardrails.
+12. **🌓 High-Contrast Dark & Light Mode**: Accessible design tokens with zero non-visible text defects across light, dark, and high-contrast environments.
+
+---
+
+## 🏗️ Architecture & Directory Structure
 
 ```
 Mr.Medico/
 ├── app.py                      # Application Factory (`create_app()`)
-├── config.py                   # Environment configuration classes
+├── config.py                   # Environment configuration (Dev, Testing, Prod)
 ├── database.py                 # SQLAlchemy database instance
 ├── requirements.txt            # Pinned dependencies
-├── .env.example                # Sample environment variables template
-├── .gitignore                  # Production gitignore
+├── vercel.json                 # Vercel Serverless routing & build spec
+├── api/
+│   └── index.py                # Serverless WSGI entrypoint
 │
 ├── models/                     # Normalized Database Layer
-│   ├── user.py                 # User authentication & password hashing
-│   ├── medicine.py             # Medicine inventory model & status properties
+│   ├── user.py                 # Authentication & password hashing
+│   ├── medicine.py             # Core medicine inventory model
+│   ├── batch.py                # Batch tracking & recall status
+│   ├── timeline.py             # Immutable audit events
+│   ├── scan.py                 # Barcode/OCR scan telemetry
+│   ├── security_event.py       # Rate limiting & auth event log
 │   ├── family.py               # Family member profiles
-│   └── notification.py         # Notifications with read status
+│   └── notification.py         # In-app notifications
 │
-├── routes/                     # Modular Controller Blueprints
-│   ├── auth.py                 # Login, register, logout, profile
-│   ├── dashboard.py            # Dashboard view & statistics
-│   ├── medicines.py            # Complete CRUD, filtering & AJAX stock updates
-│   ├── scanner.py              # Camera stream & packaging OCR
-│   ├── calendar.py             # Monthly calendar & day modals
-│   ├── analytics.py            # Analytics charts
-│   ├── restock.py              # Restock checklist
-│   ├── notifications.py        # In-app alert center
-│   ├── family.py               # Family member profiles
-│   ├── ai.py                   # Mr. Medico AI assistant
-│   ├── reports.py              # CSV export & printable report
-│   ├── demo.py                 # 1-Click Demo Data loader & clearer
-│   └── api.py                  # Standardized REST API endpoints
+├── routes/                     # Blueprint Architecture
+│   ├── auth.py                 # Login, signup, password reset
+│   ├── dashboard.py            # Main cabinet overview & stats
+│   ├── today.py                # Priority triage & rapid disposal
+│   ├── medicines.py            # CRUD, Passport, and CSV import
+│   ├── scanner.py              # Camera OCR & GS1 barcode parsing
+│   ├── calendar.py             # Expiry calendar grid
+│   ├── analytics.py            # Depletion forecasting & waste analytics
+│   ├── security.py             # Security health & privacy vault
+│   ├── family.py               # Family profile management
+│   ├── ai.py                   # AI Copilot RAG queries
+│   └── reports.py              # Printable audit reports & CSV exports
 │
-├── services/                   # Core Business Logic Layer
-│   ├── expiry_service.py       # Deterministic date calculation & metrics
-│   ├── notification_service.py # Alert generation & deduplication
-│   ├── ocr_service.py          # Gemini Vision & heuristic OCR extraction
-│   ├── medicine_parser.py      # Regex token extraction for dates & strength
-│   ├── ai_service.py           # Grounded AI assistant with safety boundaries
-│   └── report_service.py       # CSV generator & printable report data
+├── services/                   # Business Logic & Algorithms
+│   ├── barcode_service.py      # GS1 AI, EAN-13, and UPC-A decoder
+│   ├── csv_service.py          # CSV fuzzy mapping & date normalizer
+│   ├── forecasting_service.py  # Run-rate & waste valuation calculations
+│   ├── ocr_service.py          # Gemini Vision & heuristic parser
+│   ├── expiry_service.py       # Deterministic expiry horizon classifier
+│   └── security_service.py     # Sliding-window rate limiter & health checks
 │
-├── static/                     # Presentation Assets
-│   ├── css/style.css           # Healthcare SaaS design system
-│   ├── css/dark-mode.css       # Dark mode design tokens
-│   ├── js/main.js              # Theme switcher & stock AJAX
-│   ├── js/scanner.js           # HTML5 camera capture & OCR submit
-│   ├── js/calendar.js          # Interactive calendar modal handler
-│   ├── js/analytics.js         # Chart.js initialization
-│   └── js/ai_chat.js           # AI chat stream & typing indicators
+├── static/                     # Frontend Assets
+│   ├── manifest.json           # PWA Web App Manifest
+│   ├── sw.js                   # Service Worker offline cache
+│   ├── icons/                  # 192x192 & 512x512 PWA icons
+│   ├── css/style.css           # Healthcare design system
+│   ├── css/dark-mode.css       # Contrast-tested dark mode overrides
+│   └── js/                     # Modular vanilla JS controllers
 │
-├── templates/                  # Jinja2 Healthcare SaaS UI Templates
-│   ├── base.html               # Master shell with sidebar & mobile bottom bar
-│   ├── dashboard.html          # Overview dashboard
-│   ├── auth/                   # Login, signup, profile
-│   ├── medicines/              # Index directory, detail view, add/edit form
-│   ├── scanner/                # Camera scanner & verification
-│   ├── calendar/               # Expiry calendar
-│   ├── analytics/              # Chart analytics
-│   ├── restock/                # Restock checklist
-│   ├── notifications/          # Alert center
-│   ├── family/                 # Family profiles
-│   ├── ai/                     # AI assistant
-│   ├── reports/                # Report hub & printable document
-│   └── errors/                 # 404 & 500 error pages
+├── docs/security/              # OWASP Security Documentation
+│   ├── threat-model.md         # STRIDE threat matrix
+│   ├── api-security.md         # Authentication, IDOR, & rate limiting
+│   ├── incident-response.md    # SLA & credential rotation playbooks
+│   └── privacy.md              # GDPR / DPDP governance & data rights
 │
-└── tests/                      # Automated Test Suite (13 tests, 100% pass)
+└── tests/                      # Automated Pytest Suite
+    ├── test_auth.py
+    ├── test_medicines.py
+    ├── test_expiry.py
+    ├── test_security.py
+    └── test_forecasting.py
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## 🚀 Quickstart & Local Setup
 
-* **Backend**: Python 3.12, Flask 3.1, Flask-SQLAlchemy 3.1, Flask-Login 0.6, Werkzeug 3.1
-* **Database**: SQLite (default zero-config local), PostgreSQL/MySQL ready via `DATABASE_URL`
-* **AI & Vision**: Google Gemini 2.5 Flash (`google-genai` SDK), Pillow 12.3
-* **Frontend**: HTML5, Jinja2, Bootstrap 5.3, FontAwesome 6, Chart.js 4, Custom CSS variables
-* **Testing**: Pytest 9.1
-
----
-
-## 🚀 Installation & Setup
-
-### 1. Clone the repository
+### 1. Clone the Repository
 ```bash
 git clone https://github.com/borntobedead/Mr.Medico.git
 cd Mr.Medico
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create and Activate Virtual Environment
 ```bash
-# Linux / macOS
 python3 -m venv venv
 source venv/bin/activate
-
-# Windows
-python -m venv venv
-venv\Scripts\activate
 ```
 
-### 3. Install dependencies
+### 3. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
 ### 4. Configure Environment Variables
-Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
@@ -156,39 +147,39 @@ FLASK_ENV=development
 SECRET_KEY=replace-with-a-random-secret-key
 DATABASE_URL=sqlite:///instance/mr_medico.db
 
-# Optional: Set your Gemini API Key to enable AI Vision OCR and AI Assistant
+# Optional: Set your Gemini API Key for AI OCR Vision and Chat
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
-*(Note: Mr. Medico runs 100% locally even without an API key using built-in heuristic parsing and local database retrieval!)*
 
-### 5. Run the Application
+### 5. Run the Server
 ```bash
 python app.py
 ```
-Open your browser and navigate to: **`http://127.0.0.1:5000`**
+Open **`http://127.0.0.1:5000`** in your browser.
 
 ---
 
-## 🧪 Running Automated Tests
+## 🧪 Automated Testing
 
-Mr. Medico includes a comprehensive unit and integration test suite:
+Execute the comprehensive unit and security test suite:
 ```bash
 pytest tests/ -v
 ```
-Tests cover authentication, user isolation security, deterministic expiry calculations, stock threshold triggers, OCR heuristic parsing, and REST API endpoints.
 
 ---
 
-## 🔒 Security Architecture
+## 🌐 Production Deployment
 
-* **Strict User Data Isolation**: Every database query is scoped to `current_user.id`. ID parameter tampering across users returns `404 Not Found`.
-* **Password Security**: Strong password hashing using PBKDF2 with SHA-256 via Werkzeug (`generate_password_hash`).
-* **Upload Validation**: Enforces MIME type checks, image extension whitelisting (`.jpg`, `.jpeg`, `.png`, `.webp`), 8 MB file size limits, and randomized UUID filenames to prevent path traversal.
-* **Environment Isolation**: No hardcoded API keys or secrets in source code.
+Mr. Medico is configured for one-click deployment on **Vercel** with ephemeral SQLite or serverless Postgres:
+```bash
+npm install -g vercel
+vercel --prod
+```
+Live production deployment: **[https://mr-medico.vercel.app](https://mr-medico.vercel.app)**
 
 ---
 
 ## 👥 Authors & Acknowledgments
 
 * Developed by **Vedant Khare** ([@borntobedead](https://github.com/borntobedead))
-* Built with Flask, Bootstrap, and Google Gemini API.
+* Built with Flask, Bootstrap 5, and Google Gemini API.

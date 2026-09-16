@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+
+{% block title %}Today's Actions — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-bell text-danger me-2"></i> Today's Critical Actions</h2>
+        <p class="text-muted mb-0">Prioritized triage of expired medicines, imminent risks, and urgent cabinet restocking for {{ today.strftime('%A, %d %B %Y') }}.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge {% if total_actions > 0 %}bg-danger{% else %}bg-success{% endif %} rounded-pill px-3 py-2 fs-6">
+            {{ total_actions }} Items Require Attention
+        </span>
+    </div>
+</div>
+
+{% if total_actions == 0 %}
+<div class="card card-healthcare p-5 text-center my-4">
+    <div class="avatar-lg bg-success-subtle text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
+        <i class="fas fa-check-double"></i>
+    </div>
+    <h4 class="fw-bold text-success mb-2">All Clear For Today!</h4>
+    <p class="text-muted col-md-6 mx-auto mb-4">No expired medicines, no medicines expiring within 7 days, and all stock levels are healthy. Your cabinet is completely up to date.</p>
+    <div>
+        <a href="{{ url_for('medicines.index') }}" class="btn btn-outline-primary rounded-pill px-4">
+            <i class="fas fa-pills me-1"></i> Browse Full Inventory
+        </a>
+    </div>
+</div>
+{% else %}
+
+<!-- 1. EXPIRED ITEMS (CRITICAL PRIORITY) -->
+{% if expired %}
+<div class="card card-healthcare border-danger border-start border-4 p-4 mb-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-danger rounded-pill px-3 py-2"><i class="fas fa-ban me-1"></i> CRITICAL</span>
+            <h5 class="fw-bold mb-0 text-danger">Expired Medicines ({{ expired|length }})</h5>
+        </div>
+        <span class="text-muted small">Do not consume. Safely discard immediately.</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Medicine</th>
+                    <th>Batch</th>
+                    <th>Expired On</th>
+                    <th>Current Stock</th>
+                    <th class="text-end">Safe Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in expired %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">{{ med.name }}</div>
+                        <div class="text-muted small">{{ med.generic_name }}</div>
+                    </td>
+                    <td><span class="badge bg-secondary font-monospace">{{ med.batch_number or 'N/A' }}</span></td>
+                    <td class="text-danger fw-bold">{{ med.expiry_date.strftime('%d %b %Y') }} ({{ med.days_until_expiry|abs }}d ago)</td>
+                    <td>{{ med.quantity }} {{ med.form }}s</td>
+                    <td class="text-end">
+                        <form action="{{ url_for('today.dispose_medicine', medicine_id=med.id) }}" method="POST" onsubmit="return confirm('Safely dispose and remove {{ med.name }}?');" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3">
+                                <i class="fas fa-trash-alt me-1"></i> Mark Disposed
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- 2. EXPIRING IN 7 DAYS (HIGH WARNING) -->
+{% if expiring_today or expiring_soon %}
+<div class="card card-healthcare border-warning border-start border-4 p-4 mb-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-warning text-dark rounded-pill px-3 py-2"><i class="fas fa-exclamation-triangle me-1"></i> EXPIRING SOON</span>
+            <h5 class="fw-bold mb-0 text-warning">Expiring Within 7 Days ({{ (expiring_today|length) + (expiring_soon|length) }})</h5>
+        </div>
+        <span class="text-muted small">Prepare replacement or check usage.</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Medicine</th>
+                    <th>Dosage & Form</th>
+                    <th>Expiry Date</th>
+                    <th>Days Left</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in expiring_today %}
+                <tr class="table-warning">
+                    <td><strong>{{ med.name }}</strong></td>
+                    <td>{{ med.dosage }} {{ med.form }}</td>
+                    <td class="fw-bold text-danger">TODAY ({{ med.expiry_date.strftime('%d %b %Y') }})</td>
+                    <td><span class="badge bg-danger rounded-pill">0 Days Left</span></td>
+                    <td class="text-end">
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="btn btn-sm btn-outline-primary rounded-pill">View Details</a>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% for med in expiring_soon %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">{{ med.name }}</div>
+                        <div class="text-muted small">{{ med.generic_name }}</div>
+                    </td>
+                    <td>{{ med.dosage }} {{ med.form }}</td>
+                    <td>{{ med.expiry_date.strftime('%d %b %Y') }}</td>
+                    <td><span class="badge bg-warning text-dark rounded-pill">{{ med.days_until_expiry }} days left</span></td>
+                    <td class="text-end">
+                        <a href="{{ url_for('medicines.passport', medicine_id=med.id) }}" class="btn btn-sm btn-outline-info rounded-pill me-1">Passport</a>
+                        <a href="{{ url_for('medicines.detail', medicine_id=med.id) }}" class="btn btn-sm btn-outline-primary rounded-pill">Inspect</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- 3. LOW OR DEPLETED STOCK -->
+{% if low_stock %}
+<div class="card card-healthcare border-info border-start border-4 p-4 mb-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-info text-dark rounded-pill px-3 py-2"><i class="fas fa-shopping-cart me-1"></i> RESTOCK NEEDED</span>
+            <h5 class="fw-bold mb-0 text-info">Low & Depleted Stock ({{ low_stock|length }})</h5>
+        </div>
+        <a href="{{ url_for('restock.index') }}" class="btn btn-sm btn-outline-info rounded-pill">View Restock Checklist</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Medicine</th>
+                    <th>Current Quantity</th>
+                    <th>Minimum Required</th>
+                    <th>Status</th>
+                    <th class="text-end">Restock</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for med in low_stock %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">{{ med.name }}</div>
+                        <div class="text-muted small">{{ med.form }}</div>
+                    </td>
+                    <td class="fw-bold {% if med.quantity == 0 %}text-danger{% else %}text-warning{% endif %}">
+                        {{ med.quantity }} {{ med.form }}s
+                    </td>
+                    <td>{{ med.minimum_stock }} {{ med.form }}s</td>
+                    <td>
+                        {% if med.quantity == 0 %}
+                        <span class="badge bg-danger rounded-pill">Out of Stock</span>
+                        {% else %}
+                        <span class="badge bg-warning text-dark rounded-pill">Low Stock</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{{ url_for('medicines.edit', medicine_id=med.id) }}" class="btn btn-sm btn-primary rounded-pill px-3">
+                            <i class="fas fa-plus me-1"></i> Update Quantity
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}

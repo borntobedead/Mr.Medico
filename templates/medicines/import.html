@@ -1,0 +1,358 @@
+{% extends 'base.html' %}
+
+{% block title %}Smart CSV Import — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+            <li class="breadcrumb-item"><a href="{{ url_for('medicines.index') }}">Medicines</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Smart CSV Import</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fas fa-file-import text-primary me-2"></i>Smart CSV Inventory Import</h2>
+            <p class="text-muted mb-0">Bulk-import your medicines with auto-header mapping, date parsing, and duplicate detection.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('medicines.import_template') }}" class="btn btn-outline-secondary rounded-pill px-3">
+                <i class="fas fa-download me-1"></i> Download Sample CSV
+            </a>
+            <a href="{{ url_for('medicines.index') }}" class="btn btn-outline-primary rounded-pill px-3">
+                <i class="fas fa-arrow-left me-1"></i> Back to Medicines
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Upload & Input Card -->
+<div class="card card-healthcare p-4 mb-4" id="uploadCard">
+    <ul class="nav nav-pills mb-3" id="importTab" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active rounded-pill px-4" id="file-tab" data-bs-toggle="pill" data-bs-target="#file-pane" type="button" role="tab">
+                <i class="fas fa-cloud-upload-alt me-1"></i> Upload File
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link rounded-pill px-4" id="paste-tab" data-bs-toggle="pill" data-bs-target="#paste-pane" type="button" role="tab">
+                <i class="fas fa-paste me-1"></i> Paste CSV Text
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="importTabContent">
+        <!-- File Upload Tab -->
+        <div class="tab-pane fade show active" id="file-pane" role="tabpanel">
+            <div class="p-4 border rounded-3 text-center bg-light-subtle" id="dropZone" style="border-style: dashed !important; border-width: 2px !important; cursor: pointer;">
+                <i class="fas fa-file-csv fa-3x text-primary mb-3"></i>
+                <h5 class="fw-bold">Drag and drop your medicine CSV file here</h5>
+                <p class="text-muted small mb-3">Supports .csv files up to 5MB. Standard headers auto-detected.</p>
+                <input type="file" id="csvFileInput" accept=".csv,text/csv" class="d-none">
+                <button type="button" class="btn btn-primary rounded-pill px-4" onclick="document.getElementById('csvFileInput').click()">
+                    <i class="fas fa-folder-open me-1"></i> Choose File
+                </button>
+                <div id="selectedFileName" class="mt-3 text-primary fw-medium d-none"></div>
+            </div>
+        </div>
+
+        <!-- Paste Text Tab -->
+        <div class="tab-pane fade" id="paste-pane" role="tabpanel">
+            <div class="mb-3">
+                <label for="csvTextArea" class="form-label fw-semibold">Paste raw CSV data (including headers):</label>
+                <textarea id="csvTextArea" class="form-control font-monospace" rows="8" placeholder="name,generic_name,category,dosage,quantity,unit,expiry_date,batch_number,manufacturer,storage_location
+Paracetamol 500mg,Acetaminophen,tablet,500mg,20,tablets,2026-12-31,BATCH-A1,GSK,Drawer 1"></textarea>
+            </div>
+            <button type="button" class="btn btn-primary rounded-pill px-4" id="previewTextBtn">
+                <i class="fas fa-search me-1"></i> Parse & Preview
+            </button>
+        </div>
+    </div>
+
+    <!-- Supported Schema Reference -->
+    <div class="mt-4 pt-3 border-top">
+        <h6 class="fw-bold text-muted small text-uppercase mb-2"><i class="fas fa-info-circle me-1"></i> Supported Column Formats</h6>
+        <div class="row g-2 small text-muted">
+            <div class="col-md-3"><strong>name*</strong> (required)</div>
+            <div class="col-md-3"><strong>expiry_date*</strong> (YYYY-MM-DD or DD/MM/YYYY)</div>
+            <div class="col-md-3"><strong>quantity</strong> (default: 1)</div>
+            <div class="col-md-3"><strong>category</strong> (tablet, syrup, etc.)</div>
+            <div class="col-md-3"><strong>dosage</strong> (e.g. 500mg)</div>
+            <div class="col-md-3"><strong>batch_number</strong> (lot number)</div>
+            <div class="col-md-3"><strong>manufacturer</strong></div>
+            <div class="col-md-3"><strong>storage_location</strong></div>
+        </div>
+    </div>
+</div>
+
+<!-- Dynamic Preview & Validation Section (Hidden by default) -->
+<div id="previewSection" class="d-none">
+    <!-- Stats Banner -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card card-healthcare p-3 text-center">
+                <div class="text-muted small">Total Rows</div>
+                <div class="fs-4 fw-bold" id="statTotal">0</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card card-healthcare p-3 text-center border-success">
+                <div class="text-success small fw-medium">Ready to Import</div>
+                <div class="fs-4 fw-bold text-success" id="statValid">0</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card card-healthcare p-3 text-center border-warning">
+                <div class="text-warning small fw-medium">Duplicates / Warnings</div>
+                <div class="fs-4 fw-bold text-warning" id="statDuplicates">0</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card card-healthcare p-3 text-center border-danger">
+                <div class="text-danger small fw-medium">Critical Errors</div>
+                <div class="fs-4 fw-bold text-danger" id="statErrors">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Table Card -->
+    <div class="card card-healthcare mb-4">
+        <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-3">
+            <h5 class="fw-bold mb-0">Pre-Import Verification Table</h5>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="resetBtn">
+                    <i class="fas fa-undo me-1"></i> Start Over
+                </button>
+                <button type="button" class="btn btn-sm btn-success rounded-pill px-4 shadow-sm" id="commitBtn">
+                    <i class="fas fa-check-circle me-1"></i> Confirm & Import Valid Items
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="previewTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 50px;">#</th>
+                            <th>Status</th>
+                            <th>Medicine Name</th>
+                            <th>Category</th>
+                            <th>Dosage</th>
+                            <th>Qty</th>
+                            <th>Expiry Date</th>
+                            <th>Batch</th>
+                            <th>Storage</th>
+                            <th class="text-end pe-3">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="previewTableBody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import Success Confirmation Banner -->
+<div id="successBanner" class="card card-healthcare p-5 text-center d-none border-success">
+    <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+    <h3 class="fw-bold text-success mb-2">Import Completed Successfully!</h3>
+    <p class="text-muted mb-4" id="successMessage">Medicines have been cataloged into your active cabinet.</p>
+    <div class="d-flex justify-content-center gap-3">
+        <a href="{{ url_for('medicines.index') }}" class="btn btn-primary rounded-pill px-4">
+            <i class="fas fa-pills me-1"></i> View Medicine Inventory
+        </a>
+        <a href="{{ url_for('today.index') }}" class="btn btn-outline-primary rounded-pill px-4">
+            <i class="fas fa-calendar-check me-1"></i> Go to Today Action
+        </a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let parsedRows = [];
+
+// Drag and drop handling
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('csvFileInput');
+
+dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('bg-primary-subtle');
+});
+dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('bg-primary-subtle');
+});
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('bg-primary-subtle');
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        fileInput.files = e.dataTransfer.files;
+        handleFileSelect(fileInput.files[0]);
+    }
+});
+
+fileInput.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files.length > 0) {
+        handleFileSelect(fileInput.files[0]);
+    }
+});
+
+function handleFileSelect(file) {
+    document.getElementById('selectedFileName').textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    document.getElementById('selectedFileName').classList.remove('d-none');
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    fetchPreview(formData);
+}
+
+document.getElementById('previewTextBtn').addEventListener('click', () => {
+    const text = document.getElementById('csvTextArea').value.trim();
+    if (!text) {
+        alert('Please paste CSV text first.');
+        return;
+    }
+    fetchPreview(JSON.stringify({ content: text }), true);
+});
+
+function fetchPreview(body, isJson = false) {
+    const headers = {};
+    if (isJson) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    fetch("{{ url_for('medicines.import_preview') }}", {
+        method: 'POST',
+        headers: headers,
+        body: body
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            alert(data.error || 'Failed to parse CSV.');
+            return;
+        }
+        renderPreview(data);
+    })
+    .catch(err => {
+        alert('Error connecting to import service: ' + err.message);
+    });
+}
+
+function renderPreview(res) {
+    parsedRows = res.rows;
+    document.getElementById('statTotal').textContent = res.stats.total;
+    document.getElementById('statValid').textContent = res.stats.valid;
+    document.getElementById('statDuplicates').textContent = res.stats.duplicates;
+    document.getElementById('statErrors').textContent = res.stats.errors;
+
+    const tbody = document.getElementById('previewTableBody');
+    tbody.innerHTML = '';
+
+    parsedRows.forEach((r, idx) => {
+        const tr = document.createElement('tr');
+        if (!r.is_valid) tr.classList.add('table-danger');
+        else if (r.warnings.length > 0) tr.classList.add('table-warning');
+
+        let statusBadge = `<span class="badge bg-success"><i class="fas fa-check me-1"></i>Valid</span>`;
+        if (!r.is_valid) {
+            statusBadge = `<span class="badge bg-danger" title="${r.errors.join('; ')}"><i class="fas fa-times me-1"></i>Error</span>`;
+        } else if (r.warnings.length > 0) {
+            statusBadge = `<span class="badge bg-warning text-dark" title="${r.warnings.join('; ')}"><i class="fas fa-exclamation-triangle me-1"></i>Warning</span>`;
+        }
+
+        const details = r.data;
+        tr.innerHTML = `
+            <td class="ps-3 text-muted small">${r.row_index}</td>
+            <td>${statusBadge}</td>
+            <td class="fw-bold">${escapeHtml(details.name)}</td>
+            <td><span class="badge bg-secondary-subtle text-secondary">${escapeHtml(details.category)}</span></td>
+            <td>${escapeHtml(details.dosage || '—')}</td>
+            <td><span class="fw-semibold">${details.quantity}</span> <span class="text-muted small">${escapeHtml(details.unit)}</span></td>
+            <td><span class="fw-medium">${escapeHtml(details.expiry_display)}</span></td>
+            <td><code>${escapeHtml(details.batch_number || '—')}</code></td>
+            <td class="text-muted small">${escapeHtml(details.storage_location || 'Cabinet')}</td>
+            <td class="text-end pe-3">
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeRow(${idx})">
+                    <i class="fas fa-trash-alt"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    document.getElementById('previewSection').classList.remove('d-none');
+    document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+}
+
+function removeRow(idx) {
+    parsedRows.splice(idx, 1);
+    const valid = parsedRows.filter(r => r.is_valid).length;
+    const errors = parsedRows.filter(r => !r.is_valid).length;
+    const duplicates = parsedRows.filter(r => r.warnings.length > 0).length;
+
+    renderPreview({
+        rows: parsedRows,
+        stats: { total: parsedRows.length, valid: valid, errors: errors, duplicates: duplicates }
+    });
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+    document.getElementById('previewSection').classList.add('d-none');
+    document.getElementById('csvFileInput').value = '';
+    document.getElementById('csvTextArea').value = '';
+    document.getElementById('selectedFileName').classList.add('d-none');
+    parsedRows = [];
+});
+
+document.getElementById('commitBtn').addEventListener('click', () => {
+    const validItems = parsedRows.filter(r => r.is_valid).map(r => r.data);
+    if (validItems.length === 0) {
+        alert('No valid items found to import.');
+        return;
+    }
+
+    if (!confirm(`Import ${validItems.length} validated medicines to your cabinet?`)) {
+        return;
+    }
+
+    const commitBtn = document.getElementById('commitBtn');
+    commitBtn.disabled = true;
+    commitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Importing...';
+
+    fetch("{{ url_for('medicines.import_confirm') }}", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: validItems })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('uploadCard').classList.add('d-none');
+            document.getElementById('previewSection').classList.add('d-none');
+            document.getElementById('successMessage').textContent = data.message;
+            document.getElementById('successBanner').classList.remove('d-none');
+            document.getElementById('successBanner').scrollIntoView({ behavior: 'smooth' });
+        } else {
+            alert('Import failed: ' + (data.error || 'Unknown error'));
+            commitBtn.disabled = false;
+            commitBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i> Confirm & Import Valid Items';
+        }
+    })
+    .catch(err => {
+        alert('Network error: ' + err.message);
+        commitBtn.disabled = false;
+        commitBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i> Confirm & Import Valid Items';
+    });
+});
+</script>
+{% endblock %}

@@ -16,6 +16,13 @@
     <!-- Font Awesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
+    <!-- PWA Web App Manifest and Theme Configuration -->
+    <meta name="theme-color" content="#2563eb">
+    <meta name="description" content="Mr. Medico — Intelligent medicine inventory tracking, passport credentials, AI dosage alerts, and expiry forecasting.">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+    
     <!-- Mr. Medico Healthcare SaaS Stylesheets -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dark-mode.css') }}">
@@ -116,6 +123,8 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                             <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="fas fa-user-cog me-2"></i> Profile & Password</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('security.privacy') }}"><i class="fas fa-user-shield me-2"></i> Privacy Vault</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('security.index') }}"><i class="fas fa-shield-alt me-2"></i> Security Center</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt me-2"></i> Logout</a></li>
                         </ul>
@@ -186,6 +195,17 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Core Application Script -->
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    
+    <!-- Service Worker Registration for PWA & Offline Support -->
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}")
+                .then(reg => console.debug('Mr. Medico PWA Service Worker active:', reg.scope))
+                .catch(err => console.debug('ServiceWorker registration skipped:', err));
+        });
+    }
+    </script>
     
     {% block extra_scripts %}{% endblock %}
 </body>

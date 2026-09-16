@@ -11,10 +11,13 @@ from routes.ai import ai_bp
 from routes.reports import reports_bp
 from routes.demo import demo_bp
 from routes.api import api_bp
+from routes.today import today_bp
+from routes.security import security_bp
 
 __all__ = [
     'auth_bp',
     'dashboard_bp',
+    'today_bp',
     'medicines_bp',
     'scanner_bp',
     'calendar_bp',
@@ -25,5 +28,6 @@ __all__ = [
     'ai_bp',
     'reports_bp',
     'demo_bp',
-    'api_bp'
+    'api_bp',
+    'security_bp'
 ]

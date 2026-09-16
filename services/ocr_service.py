@@ -24,12 +24,14 @@ class OCRService:
             try:
                 gemini_data = cls._extract_with_gemini(image_path, api_key)
                 if gemini_data:
+                    conf = cls.calculate_confidence(gemini_data)
                     return {
                         'success': True,
                         'source': 'GEMINI_VISION',
                         'extracted_data': gemini_data,
+                        'confidence': conf,
                         'needs_verification': True,
-                        'message': 'Information successfully extracted via Gemini Vision. Please verify before saving.'
+                        'message': f'Extracted via Gemini Vision ({conf}% confidence). Please verify before saving.'
                     }
             except Exception as e:
                 # Log error and fall back to local parsing
@@ -100,12 +102,14 @@ class OCRService:
             # Parse any clues from filename or generate clean defaults for verification
             parsed = MedicineParser.parse_text(filename.replace('_', ' ').replace('-', ' '))
             
+            conf = cls.calculate_confidence(parsed)
             return {
                 'success': True,
                 'source': 'LOCAL_HEURISTIC',
                 'extracted_data': parsed,
+                'confidence': conf,
                 'needs_verification': True,
-                'message': 'Image captured. Please verify or fill in medicine details before saving.'
+                'message': f'Image captured ({conf}% heuristic confidence). Please verify or fill in details.'
             }
         except Exception as e:
             return {
@@ -113,3 +117,16 @@ class OCRService:
                 'error': f"Failed to process image: {str(e)}",
                 'extracted_data': {}
             }
+
+    @staticmethod
+    def calculate_confidence(data: dict) -> int:
+        score = 25
+        if data.get('name') and len(str(data['name'])) > 2:
+            score += 30
+        if data.get('expiry_date'):
+            score += 25
+        if data.get('batch_number'):
+            score += 10
+        if data.get('manufacturer') or data.get('dosage'):
+            score += 10
+        return min(score, 98)

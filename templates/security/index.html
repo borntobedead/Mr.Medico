@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+
+{% block title %}Security Center — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-shield-alt text-primary me-2"></i> Application Security Center</h2>
+        <p class="text-muted mb-0">Live security posture health checks, cryptographic controls, and threat telemetry.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('security.privacy') }}" class="btn btn-outline-secondary rounded-pill px-4">
+            <i class="fas fa-user-shield me-1"></i> Privacy Center
+        </a>
+    </div>
+</div>
+
+<!-- Security Posture Health Cards -->
+<div class="card card-healthcare p-4 mb-4 shadow-sm">
+    <h5 class="fw-bold mb-3"><i class="fas fa-heartbeat text-success me-2"></i> Security Architecture Posture</h5>
+    <div class="row g-3">
+        {% for key, check in health.items() %}
+        <div class="col-md-4 col-lg-3">
+            <div class="stat-snapshot-card p-3 rounded-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-semibold text-muted text-uppercase" style="font-size: 0.7rem;">{{ key | replace('_', ' ') }}</span>
+                    <span class="badge bg-success-subtle text-success border border-success px-2 py-1"><i class="fas fa-check me-1"></i> {{ check.status }}</span>
+                </div>
+                <div class="fw-bold small text-white-contrast">{{ check.label }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Threat Telemetry Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="stat-snapshot-card text-center p-3 rounded-3">
+            <div class="text-muted small mb-1">Total Security Events</div>
+            <h3 class="fw-bold mb-0 text-primary">{{ event_counts.total }}</h3>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-snapshot-card text-center p-3 rounded-3">
+            <div class="text-muted small mb-1">Critical Severity</div>
+            <h3 class="fw-bold mb-0 text-danger">{{ event_counts.critical }}</h3>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-snapshot-card text-center p-3 rounded-3">
+            <div class="text-muted small mb-1">High / Medium Alerts</div>
+            <h3 class="fw-bold mb-0 text-warning">{{ event_counts.high + event_counts.medium }}</h3>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-snapshot-card text-center p-3 rounded-3">
+            <div class="text-muted small mb-1">Normal / Info Audits</div>
+            <h3 class="fw-bold mb-0 text-success">{{ event_counts.low_info }}</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Security Events Log Table -->
+<div class="card card-healthcare p-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0"><i class="fas fa-list-alt text-primary me-2"></i> Real Security Telemetry & Audit Trail</h5>
+        <span class="badge bg-secondary rounded-pill">Last 25 Events</span>
+    </div>
+
+    {% if events %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small mb-0">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Event Type</th>
+                    <th>Severity</th>
+                    <th>IP Address</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for event in events %}
+                <tr>
+                    <td class="text-muted text-nowrap">{{ event.created_at.strftime('%d %b %Y, %H:%M:%S') }}</td>
+                    <td><span class="font-monospace fw-bold">{{ event.event_type }}</span></td>
+                    <td>
+                        {% if event.severity == 'CRITICAL' %}
+                        <span class="badge bg-danger rounded-pill">CRITICAL</span>
+                        {% elif event.severity == 'HIGH' %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger rounded-pill">HIGH</span>
+                        {% elif event.severity == 'MEDIUM' %}
+                        <span class="badge bg-warning text-dark rounded-pill">MEDIUM</span>
+                        {% else %}
+                        <span class="badge bg-info-subtle text-info border border-info rounded-pill">INFO</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-muted font-monospace">{{ event.ip_address }}</td>
+                    <td class="text-muted">{{ event.details }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-muted text-center py-4">
+        <i class="fas fa-shield-check fa-2x mb-2 text-success"></i>
+        <p class="mb-0">No security incidents detected. System is operating normally.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

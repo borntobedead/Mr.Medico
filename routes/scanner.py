@@ -57,7 +57,65 @@ def process_scan():
     api_key = current_app.config.get('GEMINI_API_KEY', '')
     ocr_result = OCRService.extract_medicine_info(saved_image_path, api_key=api_key)
     
+    # Record in ScanRecord model
+    from models.scan import ScanRecord
+    from database import db
+    try:
+        scan = ScanRecord(
+            user_id=current_user.id,
+            scan_type='OCR',
+            confidence_score=ocr_result.get('confidence', 75),
+            image_path=web_image_path,
+            verification_status='PENDING_VERIFICATION'
+        )
+        db.session.add(scan)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+    
     # Attach image path so the user confirmation form can persist it
     ocr_result['image_path'] = web_image_path
     
     return jsonify(ocr_result)
+
+@scanner_bp.route('/scanner/barcode', methods=['POST'])
+@login_required
+def process_barcode():
+    """Processes decoded barcode/QR data from camera."""
+    from services.barcode_service import BarcodeService
+    from models.scan import ScanRecord
+    from database import db
+    
+    data = request.get_json(silent=True) or request.form
+    barcode_val = data.get('barcode', '').strip()
+    if not barcode_val:
+        return jsonify({'success': False, 'error': 'No barcode data provided'}), 400
+        
+    parsed = BarcodeService.parse_code(barcode_val)
+    
+    try:
+        scan = ScanRecord(
+            user_id=current_user.id,
+            scan_type=parsed.get('format', 'BARCODE'),
+            barcode_data=barcode_val,
+            confidence_score=parsed.get('confidence', 80),
+            verification_status='PENDING_VERIFICATION'
+        )
+        db.session.add(scan)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        
+    return jsonify({
+        'success': True,
+        'source': 'BARCODE_SCANNER',
+        'format': parsed.get('format'),
+        'confidence': parsed.get('confidence', 80),
+        'extracted_data': {
+            'batch_number': parsed.get('batch_number', ''),
+            'expiry_date': parsed.get('expiry_date', ''),
+            'gtin': parsed.get('gtin', '')
+        },
+        'needs_verification': True,
+        'message': f"Barcode ({parsed.get('format')}) scanned with {parsed.get('confidence')}% confidence. Please verify details."
+    })

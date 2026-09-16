@@ -1,0 +1,16 @@
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+instance/
+*.db
+*.sqlite
+.env
+.git
+.vscode/
+.idea/

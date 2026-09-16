@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -64,7 +64,16 @@
         {% endif %}
 
         <!-- Main Content Area -->
-        <div class="app-main {% if not current_user.is_authenticated %}w-100 ms-0{% endif %}">
+        <div class="app-main {% if not current_user.is_authenticated %}w-100 ms-0 position-relative{% endif %}">
+            {% if not current_user.is_authenticated %}
+            <!-- Floating Theme Toggle for Login/Signup Pages -->
+            <div class="position-fixed top-0 end-0 p-3" style="z-index: 1050;">
+                <button class="btn btn-sm btn-outline-secondary rounded-circle shadow-sm d-flex align-items-center justify-content-center" onclick="toggleTheme()" title="Toggle Dark/Light Mode" style="width: 42px; height: 42px; background: var(--bg-card); border-color: var(--border-color);">
+                    <i id="themeIconAuth" class="fas fa-moon theme-toggle-icon fs-6"></i>
+                </button>
+            </div>
+            {% endif %}
+
             {% if current_user.is_authenticated %}
             <!-- Top Navbar / Header -->
             <header class="app-header">

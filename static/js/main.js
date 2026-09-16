@@ -14,13 +14,14 @@ function applyTheme(theme) {
         effectiveTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
     document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-bs-theme', effectiveTheme);
     localStorage.setItem('mr_medico_theme', theme);
     
-    // Update theme toggle icons if present
-    const icon = document.getElementById('themeIcon');
-    if (icon) {
-        icon.className = effectiveTheme === 'dark' ? 'fas fa-moon' : 'fas fa-sun';
-    }
+    // Update all theme toggle icons across the page
+    const icons = document.querySelectorAll('.theme-toggle-icon, #themeIcon, #themeIconAuth');
+    icons.forEach(icon => {
+        icon.className = effectiveTheme === 'dark' ? 'fas fa-sun text-warning' : 'fas fa-moon text-secondary';
+    });
 }
 
 function toggleTheme() {

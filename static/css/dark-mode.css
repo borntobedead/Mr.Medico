@@ -2,15 +2,16 @@
    Mr. Medico - Dark Mode Design Token Overrides
    ========================================================================== */
 
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-bs-theme="dark"] {
     --bg-body: #090d16;
     --bg-surface: #111827;
     --bg-card: #131d31;
     --bg-sidebar: #0e1526;
     
     --text-main: #f8fafc;
-    --text-muted: #94a3b8;
-    --text-light: #64748b;
+    --text-muted: #cbd5e1;
+    --text-light: #94a3b8;
     
     --border-color: #1e293b;
     
@@ -19,45 +20,119 @@
     --warning-soft: #451a03;
     --danger-soft: #450a0a;
     --info-soft: #083344;
+
+    /* Bootstrap 5.3 Dark Mode Overrides */
+    --bs-body-color: #f8fafc;
+    --bs-body-bg: #090d16;
+    --bs-card-bg: #131d31;
+    --bs-card-color: #f8fafc;
+    --bs-border-color: #1e293b;
+    --bs-secondary-color: #cbd5e1;
+    --bs-tertiary-bg: #1e293b;
+    --bs-tertiary-color: #94a3b8;
+    --bs-heading-color: #ffffff;
 }
 
-[data-theme="dark"] .table {
-    --bs-table-color: var(--text-main);
+[data-theme="dark"] body,
+[data-bs-theme="dark"] body {
+    color: #f8fafc !important;
+}
+
+[data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3,
+[data-theme="dark"] h4, [data-theme="dark"] h5, [data-theme="dark"] h6,
+[data-bs-theme="dark"] h1, [data-bs-theme="dark"] h2, [data-bs-theme="dark"] h3,
+[data-bs-theme="dark"] h4, [data-bs-theme="dark"] h5, [data-bs-theme="dark"] h6 {
+    color: #ffffff !important;
+}
+
+[data-theme="dark"] .form-label,
+[data-bs-theme="dark"] .form-label {
+    color: #ffffff !important;
+    font-weight: 500;
+}
+
+[data-theme="dark"] .text-muted,
+[data-bs-theme="dark"] .text-muted {
+    color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .text-secondary,
+[data-bs-theme="dark"] .text-secondary {
+    color: #94a3b8 !important;
+}
+
+[data-theme="dark"] .table,
+[data-bs-theme="dark"] .table {
+    --bs-table-color: #f8fafc;
     --bs-table-bg: transparent;
     --bs-table-border-color: var(--border-color);
+    color: #f8fafc !important;
+}
+
+[data-theme="dark"] .table > :not(caption) > * > *,
+[data-bs-theme="dark"] .table > :not(caption) > * > * {
+    color: #f8fafc !important;
 }
 
 [data-theme="dark"] .form-control,
-[data-theme="dark"] .form-select {
-    background-color: #1e293b;
-    border-color: #334155;
-    color: #f8fafc;
+[data-theme="dark"] .form-select,
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #ffffff !important;
+}
+
+[data-theme="dark"] .form-control::placeholder,
+[data-bs-theme="dark"] .form-control::placeholder {
+    color: #94a3b8 !important;
 }
 
 [data-theme="dark"] .form-control:focus,
-[data-theme="dark"] .form-select:focus {
-    background-color: #1e293b;
-    border-color: var(--primary);
+[data-theme="dark"] .form-select:focus,
+[data-bs-theme="dark"] .form-control:focus,
+[data-bs-theme="dark"] .form-select:focus {
+    background-color: #1e293b !important;
+    border-color: var(--primary) !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 0.25rem rgba(37, 99, 235, 0.25) !important;
+}
+
+[data-theme="dark"] .input-group-text,
+[data-bs-theme="dark"] .input-group-text {
+    background-color: #0f172a !important;
+    border-color: #334155 !important;
+    color: #93c5fd !important;
+}
+
+[data-theme="dark"] .card,
+[data-bs-theme="dark"] .card {
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
     color: #f8fafc;
 }
 
-[data-theme="dark"] .modal-content {
-    background-color: var(--bg-card);
-    border-color: var(--border-color);
-    color: var(--text-main);
+[data-theme="dark"] .modal-content,
+[data-bs-theme="dark"] .modal-content {
+    background-color: var(--bg-card) !important;
+    border-color: var(--border-color) !important;
+    color: #ffffff !important;
 }
 
-[data-theme="dark"] .dropdown-menu {
-    background-color: var(--bg-surface);
-    border-color: var(--border-color);
-    color: var(--text-main);
+[data-theme="dark"] .dropdown-menu,
+[data-bs-theme="dark"] .dropdown-menu {
+    background-color: var(--bg-surface) !important;
+    border-color: var(--border-color) !important;
+    color: #ffffff !important;
 }
 
-[data-theme="dark"] .dropdown-item {
-    color: var(--text-main);
+[data-theme="dark"] .dropdown-item,
+[data-bs-theme="dark"] .dropdown-item {
+    color: #f8fafc !important;
 }
 
-[data-theme="dark"] .dropdown-item:hover {
-    background-color: var(--primary-soft);
-    color: var(--primary);
+[data-theme="dark"] .dropdown-item:hover,
+[data-bs-theme="dark"] .dropdown-item:hover {
+    background-color: var(--primary-soft) !important;
+    color: #ffffff !important;
 }

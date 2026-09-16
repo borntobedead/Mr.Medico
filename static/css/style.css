@@ -260,3 +260,77 @@ body {
         padding: 1.25rem;
     }
 }
+
+/* ==========================================================================
+   High-Contrast Auth Cards (Sign In / Sign Up)
+   ========================================================================== */
+.auth-card {
+    background: #0f172a !important;
+    border: 1px solid #1e293b !important;
+    color: #ffffff !important;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.4) !important;
+}
+
+.auth-card .auth-title {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+.auth-card .auth-subtitle {
+    color: #cbd5e1 !important;
+}
+
+.auth-card .auth-label {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+}
+
+.auth-card .auth-input-icon {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #93c5fd !important;
+}
+
+.auth-card .auth-input {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #ffffff !important;
+}
+
+.auth-card .auth-input::placeholder {
+    color: #94a3b8 !important;
+    opacity: 0.85;
+}
+
+.auth-card .auth-input:focus {
+    background-color: #1e293b !important;
+    border-color: #3b82f6 !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.35) !important;
+}
+
+.auth-card .form-check-input {
+    background-color: #1e293b;
+    border-color: #475569;
+}
+
+.auth-card .form-check-input:checked {
+    background-color: #2563eb;
+    border-color: #2563eb;
+}
+
+.auth-card .auth-footer-text {
+    color: #cbd5e1 !important;
+}
+
+.auth-card .auth-link {
+    color: #60a5fa !important;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.auth-card .auth-link:hover {
+    color: #93c5fd !important;
+    text-decoration: underline;
+}

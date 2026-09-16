@@ -5,54 +5,54 @@
 {% block content %}
 <div class="row justify-content-center align-items-center min-vh-75 py-4">
     <div class="col-md-7 col-lg-5">
-        <div class="card card-healthcare shadow-lg border-0 rounded-4 p-4 p-sm-5">
+        <div class="card card-healthcare auth-card shadow-lg border-0 rounded-4 p-4 p-sm-5">
             <div class="text-center mb-4">
                 <div class="avatar-lg bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
                     <i class="fas fa-user-plus"></i>
                 </div>
-                <h3 class="fw-bold text-primary mb-1">Create Account</h3>
-                <p class="text-muted small">Start organizing and tracking your medicines safely.</p>
+                <h3 class="fw-bold auth-title mb-1">Create Account</h3>
+                <p class="auth-subtitle small">Start organizing and tracking your medicines safely.</p>
             </div>
 
             <form method="POST" action="{{ url_for('auth.signup') }}">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">Full Name</label>
+                    <label class="form-label fw-semibold small auth-label">Full Name</label>
                     <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-id-card text-muted"></i></span>
-                        <input type="text" name="full_name" class="form-control border-start-0 ps-0" placeholder="e.g. Dr. Vedant Khare">
+                        <span class="input-group-text auth-input-icon border-end-0"><i class="fas fa-id-card"></i></span>
+                        <input type="text" name="full_name" class="form-control auth-input border-start-0 ps-0" placeholder="e.g. Dr. Vedant Khare">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">Username <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold small auth-label">Username <span class="text-danger">*</span></label>
                     <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-at text-muted"></i></span>
-                        <input type="text" name="username" class="form-control border-start-0 ps-0" placeholder="Choose a username" required>
+                        <span class="input-group-text auth-input-icon border-end-0"><i class="fas fa-at"></i></span>
+                        <input type="text" name="username" class="form-control auth-input border-start-0 ps-0" placeholder="Choose a username" required>
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">Email Address <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold small auth-label">Email Address <span class="text-danger">*</span></label>
                     <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-envelope text-muted"></i></span>
-                        <input type="email" name="email" class="form-control border-start-0 ps-0" placeholder="name@example.com" required>
+                        <span class="input-group-text auth-input-icon border-end-0"><i class="fas fa-envelope"></i></span>
+                        <input type="email" name="email" class="form-control auth-input border-start-0 ps-0" placeholder="name@example.com" required>
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">Password <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold small auth-label">Password <span class="text-danger">*</span></label>
                     <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-lock text-muted"></i></span>
-                        <input type="password" name="password" class="form-control border-start-0 ps-0" placeholder="At least 8 chars, 1 letter & 1 number" required>
+                        <span class="input-group-text auth-input-icon border-end-0"><i class="fas fa-lock"></i></span>
+                        <input type="password" name="password" class="form-control auth-input border-start-0 ps-0" placeholder="At least 8 chars, 1 letter & 1 number" required>
                     </div>
-                    <div class="form-text small" style="font-size: 0.75rem;">Minimum 8 characters with at least one letter and one number.</div>
+                    <div class="form-text small" style="font-size: 0.75rem; color: #94a3b8 !important;">Minimum 8 characters with at least one letter and one number.</div>
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label fw-semibold small">Confirm Password <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold small auth-label">Confirm Password <span class="text-danger">*</span></label>
                     <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0"><i class="fas fa-check-double text-muted"></i></span>
-                        <input type="password" name="confirm_password" class="form-control border-start-0 ps-0" placeholder="Re-enter password" required>
+                        <span class="input-group-text auth-input-icon border-end-0"><i class="fas fa-check-double"></i></span>
+                        <input type="password" name="confirm_password" class="form-control auth-input border-start-0 ps-0" placeholder="Re-enter password" required>
                     </div>
                 </div>
 
@@ -61,9 +61,9 @@
                 </button>
             </form>
 
-            <div class="text-center mt-3 pt-3 border-top">
-                <p class="text-muted small mb-0">Already have an account? 
-                    <a href="{{ url_for('auth.login') }}" class="text-primary fw-semibold text-decoration-none">Sign In</a>
+            <div class="text-center mt-3 pt-3 border-top" style="border-color: rgba(255, 255, 255, 0.1) !important;">
+                <p class="auth-footer-text small mb-0">Already have an account? 
+                    <a href="{{ url_for('auth.login') }}" class="auth-link fw-semibold">Sign In</a>
                 </p>
             </div>
         </div>

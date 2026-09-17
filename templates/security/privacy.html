@@ -9,18 +9,21 @@
         <p class="text-muted mb-0">Full control over your personal medicine records, active sessions, and data sovereignty.</p>
     </div>
     <div class="d-flex gap-2">
-        <a href="{{ url_for('security.index') }}" class="btn btn-outline-secondary rounded-pill px-4">
+        <a href="{{ url_for('security.sessions') }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="fas fa-laptop me-1"></i> Manage Sessions
+        </a>
+        <a href="{{ url_for('security.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
             <i class="fas fa-shield-alt me-1"></i> Security Center
         </a>
     </div>
 </div>
 
 <div class="row g-4">
-    <!-- Left Column: Data Sovereignty & Export -->
+    <!-- Left Column: Data Sovereignty & Export & Sessions -->
     <div class="col-lg-6">
         <div class="card card-healthcare p-4 shadow-sm mb-4">
             <h5 class="fw-bold mb-3"><i class="fas fa-download text-success me-2"></i> Export Your Data Vault</h5>
-            <p class="text-muted small">Download a portable copy of all your medicine records, family profiles, notifications, and scan history in open, standardized JSON format.</p>
+            <p class="text-muted small">Download a portable copy of all your medicine records, family profiles, notifications, and scan history in open, standardized JSON format (GDPR / DPDP compliance).</p>
             
             <div class="p-3 rounded-3 mb-3" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2);">
                 <div class="d-flex justify-content-between small mb-1">
@@ -42,24 +45,63 @@
             </a>
         </div>
 
-        <!-- Active Sessions -->
+        <!-- Active Sessions Widget -->
         <div class="card card-healthcare p-4 shadow-sm">
-            <h5 class="fw-bold mb-3"><i class="fas fa-laptop text-primary me-2"></i> Active Device Sessions</h5>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0"><i class="fas fa-laptop text-primary me-2"></i> Device Sessions</h5>
+                <a href="{{ url_for('security.sessions') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    View All ({{ sessions_count|default(1) }})
+                </a>
+            </div>
+            <p class="text-muted small">You can sign out from untrusted devices or terminate all background sessions at any time.</p>
             <div class="p-3 stat-snapshot-card rounded-3 mb-2 d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center gap-3">
                     <i class="fas fa-desktop fa-lg text-primary"></i>
                     <div>
                         <div class="fw-bold small">Current Browser Session</div>
-                        <div class="text-muted small" style="font-size: 0.75rem;">Verified HTTPS • SameSite Strict Cookie</div>
+                        <div class="text-muted small" style="font-size: 0.75rem;">SHA-256 Rotating Token • HttpOnly Cookie</div>
                     </div>
                 </div>
-                <span class="badge bg-success rounded-pill">Active Now</span>
+                <span class="badge bg-success rounded-pill">Active</span>
             </div>
         </div>
     </div>
 
-    <!-- Right Column: Account Purge & Danger Zone -->
+    <!-- Right Column: Granular Data Purging & Danger Zone -->
     <div class="col-lg-6">
+        <!-- Granular Purge Controls -->
+        <div class="card card-healthcare p-4 shadow-sm mb-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-eraser text-warning me-2"></i> Granular Data Purge</h5>
+            <p class="text-muted small">Choose specific data categories to purge without deleting your entire user account.</p>
+
+            <div class="d-flex flex-column gap-3">
+                <div class="p-3 rounded-3 border d-flex justify-content-between align-items-center" style="border-color: rgba(255,255,255,0.1) !important;">
+                    <div>
+                        <div class="fw-bold small">Scan History & Evidence</div>
+                        <div class="text-muted small" style="font-size: 0.75rem;">Deletes scanned packaging images and OCR cache; keeps confirmed medicines.</div>
+                    </div>
+                    <form action="{{ url_for('security.delete_scan_history') }}" method="POST" onsubmit="return confirm('Delete all package scan history and OCR debug logs?');">
+                        <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-3">
+                            <i class="fas fa-history me-1"></i> Clear Scans
+                        </button>
+                    </form>
+                </div>
+
+                <div class="p-3 rounded-3 border d-flex justify-content-between align-items-center" style="border-color: rgba(255,255,255,0.1) !important;">
+                    <div>
+                        <div class="fw-bold small">Medicine Inventory</div>
+                        <div class="text-muted small" style="font-size: 0.75rem;">Deletes all saved medicines and batch records while preserving your profile.</div>
+                    </div>
+                    <form action="{{ url_for('security.delete_medicine_inventory') }}" method="POST" onsubmit="return confirm('WARNING: Are you sure you want to delete all medicines from your inventory?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                            <i class="fas fa-pills me-1"></i> Clear Medicines
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delete Account -->
         <div class="card card-healthcare border-danger p-4 shadow-sm">
             <h5 class="fw-bold text-danger mb-3"><i class="fas fa-exclamation-triangle me-2"></i> Danger Zone: Delete Account</h5>
             <p class="text-muted small">Once you delete your account, there is no going back. All of your medicine inventories, expiry reminders, family member data, and passport records will be permanently and irreversibly purged from our database.</p>

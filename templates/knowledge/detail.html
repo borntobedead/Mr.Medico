@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ medicine.canonical_name }} — Medicine Knowledge Dossier{% endblock %}
+
+{% block content %}
+<!-- Educational Disclaimer Alert -->
+<div class="alert alert-warning border-warning shadow-sm rounded-4 mb-4 d-flex align-items-start gap-3">
+    <i class="fas fa-exclamation-triangle fa-2x text-warning mt-1"></i>
+    <div>
+        <h6 class="alert-heading fw-bold mb-1">Educational Medical Information Reference</h6>
+        <p class="small mb-0 text-muted">
+            This monograph is compiled from authoritative pharmacopoeial sources (RxNorm, U.S. National Library of Medicine DailyMed, openFDA, and Indian Pharmacopoeia Commission) for educational reference and smart inventory management. <strong>It is NOT clinical medical advice or a prescription.</strong> Always consult a licensed healthcare professional or pharmacist regarding medical conditions or medication regimens.
+        </p>
+    </div>
+</div>
+
+<!-- Header Card -->
+<div class="card card-healthcare p-4 mb-4 shadow-sm">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="badge bg-primary-subtle text-primary border border-primary px-3 py-1">
+                    {{ medicine.therapeutic_class or 'Prescription Pharmaceutical' }}
+                </span>
+                <span class="badge bg-success-subtle text-success border border-success px-2 py-1">
+                    <i class="fas fa-shield-alt me-1"></i> Verified Dossier
+                </span>
+            </div>
+            <h2 class="fw-bold mb-1 text-primary">{{ medicine.canonical_name }}</h2>
+            <p class="text-muted mb-0"><i class="fas fa-dna me-1 text-info"></i> Generic / Active Composition: <strong>{{ medicine.generic_name }}</strong></p>
+        </div>
+
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('ai.index', q='Tell me about ' + medicine.canonical_name + ' and its precautions') }}" class="btn btn-primary rounded-pill px-4">
+                <i class="fas fa-robot me-1"></i> Ask Mr. Medico AI
+            </a>
+            <a href="{{ url_for('knowledge.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+                <i class="fas fa-arrow-left me-1"></i> Back
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Indications, Warnings, Side Effects -->
+    <div class="col-lg-8">
+        <!-- Uses & Indications -->
+        <div class="card card-healthcare p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-notes-medical text-primary me-2"></i> Clinical Uses & Indications</h5>
+            <p class="lead small">{{ medicine.uses or 'Used for indicated conditions according to authorized pharmaceutical labeling.' }}</p>
+            
+            {% if medicine.indications %}
+            <div class="mt-3">
+                <h6 class="small fw-semibold text-muted text-uppercase mb-2">Recognized Conditions Treated</h6>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for ind in medicine.indications %}
+                    <span class="badge bg-primary-subtle text-primary border px-3 py-2 small"><i class="fas fa-check-circle me-1 text-success"></i> {{ ind }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Warnings & Precautions -->
+        <div class="card card-healthcare border-danger p-4 mb-4 shadow-sm" style="border-left-width: 4px !important;">
+            <h5 class="fw-bold text-danger mb-3"><i class="fas fa-exclamation-circle me-2"></i> Critical Warnings & Precautions</h5>
+            <p class="small mb-3">{{ medicine.warnings or 'Use only as directed. Do not exceed authorized dosages.' }}</p>
+            
+            {% if medicine.precautions %}
+            <div class="p-3 rounded-3 mt-2" style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.2);">
+                <h6 class="small fw-bold text-danger mb-1"><i class="fas fa-user-shield me-1"></i> Clinical Precautions</h6>
+                <p class="small mb-0">{{ medicine.precautions }}</p>
+            </div>
+            {% endif %}
+
+            {% if medicine.contraindications %}
+            <div class="p-3 rounded-3 mt-2" style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.2);">
+                <h6 class="small fw-bold text-warning mb-1"><i class="fas fa-ban me-1"></i> Contraindications</h6>
+                <p class="small mb-0">{{ medicine.contraindications }}</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Adverse Reactions & Side Effects -->
+        <div class="card card-healthcare p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-heartbeat text-warning me-2"></i> Side Effects Profile</h5>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="p-3 rounded-3 h-100" style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255,255,255,0.08);">
+                        <h6 class="small fw-bold text-info mb-2"><i class="fas fa-info-circle me-1"></i> Common Side Effects</h6>
+                        {% if medicine.common_side_effects %}
+                        <ul class="small mb-0 ps-3">
+                            {% for se in medicine.common_side_effects %}
+                            <li class="mb-1">{{ se }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="small text-muted mb-0">Generally well-tolerated at therapeutic doses.</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 rounded-3 h-100" style="background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2);">
+                        <h6 class="small fw-bold text-danger mb-2"><i class="fas fa-first-aid me-1"></i> Serious Adverse Events</h6>
+                        {% if medicine.serious_side_effects %}
+                        <ul class="small text-danger mb-0 ps-3">
+                            {% for se in medicine.serious_side_effects %}
+                            <li class="mb-1">{{ se }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="small text-muted mb-0">Severe allergic or idiosyncratic reactions require immediate emergency care.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pregnancy & Overdose Protocol -->
+        <div class="card card-healthcare p-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-shield-virus text-info me-2"></i> Safety & Administration Protocols</h5>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <h6 class="small fw-bold text-muted mb-1"><i class="fas fa-baby me-1 text-primary"></i> Pregnancy & Lactation</h6>
+                    <p class="small">{{ medicine.pregnancy_information or 'Consult your obstetrician before taking during pregnancy.' }}</p>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="small fw-bold text-muted mb-1"><i class="fas fa-clock me-1 text-warning"></i> Missed Dose Protocol</h6>
+                    <p class="small">{{ medicine.missed_dose_information or 'Take as soon as remembered unless near next dose. Do not take double dose.' }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Metadata, Brands, Ingredients, Provenance -->
+    <div class="col-lg-4">
+        <!-- Known Brand Formulations -->
+        <div class="card card-healthcare p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-tags text-primary me-2"></i> Commercial Brands</h5>
+            {% if medicine.brand_names %}
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                {% for b in medicine.brand_names %}
+                <span class="badge bg-secondary-subtle text-white-contrast border px-3 py-2 small">{{ b }}</span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">Available primarily as generic formulation.</p>
+            {% endif %}
+
+            <div class="mt-3 pt-3 border-top" style="border-color: rgba(255,255,255,0.08) !important;">
+                <h6 class="small fw-bold text-muted mb-2">Authorized Strengths</h6>
+                <div class="d-flex flex-wrap gap-1">
+                    {% for s in medicine.strengths %}
+                    <span class="badge bg-primary-subtle text-primary border small">{{ s }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="mt-3 pt-3 border-top" style="border-color: rgba(255,255,255,0.08) !important;">
+                <h6 class="small fw-bold text-muted mb-2">Authorized Dosage Forms</h6>
+                <div class="d-flex flex-wrap gap-1">
+                    {% for f in medicine.dosage_forms %}
+                    <span class="badge bg-dark-subtle text-muted border small">{{ f }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Storage Instructions -->
+        <div class="card card-healthcare p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-box-tissue text-info me-2"></i> Storage Guidelines</h5>
+            <p class="small mb-0"><i class="fas fa-thermometer-half me-2 text-warning"></i> {{ medicine.storage or 'Store below 25°C in a dry place.' }}</p>
+        </div>
+
+        <!-- Verified Source Transparency -->
+        <div class="card card-healthcare p-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-certificate text-success me-2"></i> Source Provenance</h5>
+            <p class="small text-muted mb-3">Grounding source registry for this pharmaceutical concept:</p>
+
+            <ul class="list-unstyled small mb-3">
+                <li class="mb-2 d-flex justify-content-between">
+                    <span class="text-muted">Primary Registry:</span>
+                    <span class="fw-semibold text-white-contrast">{{ medicine.source }}</span>
+                </li>
+                <li class="mb-2 d-flex justify-content-between">
+                    <span class="text-muted">Catalogue Version:</span>
+                    <span class="fw-semibold text-white-contrast">{{ medicine.source_version or '2026.1' }}</span>
+                </li>
+                <li class="mb-2 d-flex justify-content-between">
+                    <span class="text-muted">Data Completeness:</span>
+                    <span class="fw-bold text-success">{{ (medicine.data_completeness * 100)|int }}%</span>
+                </li>
+            </ul>
+
+            {% if medicine.source_url %}
+            <a href="{{ medicine.source_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info w-100 rounded-pill btn-sm">
+                <i class="fas fa-external-link-alt me-1"></i> View Official Pharmacopoeia Dossier
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

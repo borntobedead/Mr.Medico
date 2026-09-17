@@ -261,153 +261,275 @@
                 <div id="pipelineStagesList" class="d-flex flex-wrap gap-1 small" style="font-size: 0.75rem;"></div>
             </div>
 
-            <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
-
-            <!-- The Verification Form -->
-            <form id="verificationForm" method="POST" action="{{ url_for('scanner.confirm_scan') }}">
-                <!-- Hidden fields for scan linkage & image path -->
-                <input type="hidden" name="image_path" id="medImagePath">
-                <input type="hidden" name="scan_id" id="medScanId">
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-7">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Medicine Name <span class="text-danger">*</span></label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeName"></span>
-                        </div>
-                        <input type="text" name="name" id="medName" class="form-control" required placeholder="e.g. Dolo 650">
-                    </div>
-                    <div class="col-md-5">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Generic / Salt Name</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeGeneric"></span>
-                        </div>
-                        <input type="text" name="generic_name" id="medGeneric" class="form-control" placeholder="e.g. Paracetamol">
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Dosage / Strength</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeDosage"></span>
-                        </div>
-                        <input type="text" name="dosage" id="medDosage" class="form-control" placeholder="e.g. 650mg">
-                    </div>
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Category</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeCategory"></span>
-                        </div>
-                        <select name="category" id="medCategory" class="form-select">
-                            {% for cat in categories %}
-                            <option value="{{ cat }}">{{ cat | capitalize }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Dosage Form</label>
-                        <input type="text" name="form" id="medForm" class="form-control" value="Strip" placeholder="Strip, Bottle, etc.">
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold small mb-1">Brand Name (if distinct)</label>
-                        <input type="text" name="brand_name" id="medBrand" class="form-control" placeholder="e.g. Micro Labs">
-                    </div>
-                    <div class="col-md-6">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Manufacturer</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMfg"></span>
-                        </div>
-                        <input type="text" name="manufacturer" id="medManufacturer" class="form-control" placeholder="e.g. Micro Labs Ltd">
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Batch / Lot Number</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeBatch"></span>
-                        </div>
-                        <input type="text" name="batch_number" id="medBatch" class="form-control font-monospace" placeholder="e.g. B12345">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Mfg Date</label>
-                        <input type="date" name="manufacturing_date" id="medMfgDate" class="form-control">
-                    </div>
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Expiry Date <span class="text-danger">*</span></label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeExpiry"></span>
-                        </div>
-                        <input type="date" name="expiry_date" id="medExpDate" class="form-control" required>
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Max Retail Price (MRP)</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMrp"></span>
-                        </div>
-                        <input type="text" name="mrp" id="medMrp" class="form-control" placeholder="e.g. ₹32.50">
-                    </div>
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold small mb-1">Pack Size</label>
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgePackSize"></span>
-                        </div>
-                        <input type="text" name="pack_size" id="medPackSize" class="form-control" placeholder="e.g. 10 Tablets">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Marketed By</label>
-                        <input type="text" name="marketed_by" id="medMarketedBy" class="form-control" placeholder="e.g. Micro Labs Ltd">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label fw-semibold small mb-1">Active Composition</label>
-                        <input type="text" name="composition" id="medComposition" class="form-control" placeholder="e.g. Paracetamol IP 650 mg">
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-4">
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Quantity</label>
-                        <input type="number" name="quantity" id="medQty" class="form-control" min="0" value="10" required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Minimum Stock Alert</label>
-                        <input type="number" name="minimum_stock" id="medMinStock" class="form-control" min="1" value="5" required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small mb-1">Assign to Family</label>
-                        <select name="family_member_id" id="medFamily" class="form-select">
-                            <option value="">Shared Cabinet</option>
-                            {% for fam in family_members %}
-                            <option value="{{ fam.id }}">{{ fam.name }} ({{ fam.relationship }})</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label fw-semibold small mb-1">Storage Instructions</label>
-                        <input type="text" name="storage_condition" id="medStorage" class="form-control" value="Store in a cool, dry place away from direct sunlight">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label fw-semibold small mb-1">Patient Instructions / Notes</label>
-                        <textarea name="notes" id="medNotes" class="form-control" rows="2" placeholder="e.g. Take 1 tablet after meals as prescribed"></textarea>
-                    </div>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="btnResetScan">
-                        <i class="fas fa-undo me-1"></i> Scan Another
+            <!-- Dual-Panel Navigation Tabs (System B requirement) -->
+            <ul class="nav nav-pills mb-4 nav-justified bg-dark-subtle p-1 rounded-pill border" id="scannerDualPanelTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active rounded-pill fw-semibold py-2" id="tabPanelA" data-bs-toggle="pill" data-bs-target="#panelAContent" type="button" role="tab">
+                        <i class="fas fa-clipboard-check me-1 text-success"></i> Panel A: Operational Record
                     </button>
-                    <button type="submit" class="btn btn-success rounded-pill px-5 shadow-sm" id="btnConfirmPassport">
-                        <i class="fas fa-id-card me-2"></i> Confirm & Save to Passport
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link rounded-pill fw-semibold py-2 position-relative" id="tabPanelB" data-bs-toggle="pill" data-bs-target="#panelBContent" type="button" role="tab">
+                        <i class="fas fa-book-medical me-1 text-info"></i> Panel B: Educational Card 
+                        <span class="badge bg-primary rounded-pill ms-1" id="knowledgeMatchBadge">Verified</span>
                     </button>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="scannerDualPanelContent">
+                <!-- Panel A: Operational Medicine Record -->
+                <div class="tab-pane fade show active" id="panelAContent" role="tabpanel">
+                    <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
+
+                    <!-- The Verification Form -->
+                    <form id="verificationForm" method="POST" action="{{ url_for('scanner.confirm_scan') }}">
+                        <!-- Hidden fields for scan linkage & image path -->
+                        <input type="hidden" name="image_path" id="medImagePath">
+                        <input type="hidden" name="scan_id" id="medScanId">
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Medicine Name <span class="text-danger">*</span></label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeName"></span>
+                                </div>
+                                <input type="text" name="name" id="medName" class="form-control" required placeholder="e.g. Dolo 650">
+                            </div>
+                            <div class="col-md-5">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Generic / Salt Name</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeGeneric"></span>
+                                </div>
+                                <input type="text" name="generic_name" id="medGeneric" class="form-control" placeholder="e.g. Paracetamol">
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Dosage / Strength</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeDosage"></span>
+                                </div>
+                                <input type="text" name="dosage" id="medDosage" class="form-control" placeholder="e.g. 650mg">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Category</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeCategory"></span>
+                                </div>
+                                <select name="category" id="medCategory" class="form-select">
+                                    {% for cat in categories %}
+                                    <option value="{{ cat }}">{{ cat|capitalize }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Packaging Form</label>
+                                <input type="text" name="form" id="medForm" class="form-control" placeholder="e.g. Strip / Box / Bottle">
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small mb-1">Brand Name</label>
+                                <input type="text" name="brand" id="medBrand" class="form-control" placeholder="e.g. Dolo">
+                            </div>
+                            <div class="col-md-6">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Manufacturer</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMfg"></span>
+                                </div>
+                                <input type="text" name="manufacturer" id="medManufacturer" class="form-control" placeholder="e.g. Micro Labs Ltd">
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Batch / Lot Number</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeBatch"></span>
+                                </div>
+                                <input type="text" name="batch_number" id="medBatch" class="form-control font-monospace" placeholder="e.g. B12345">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Mfg Date</label>
+                                <input type="date" name="manufacturing_date" id="medMfgDate" class="form-control">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Expiry Date <span class="text-danger">*</span></label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeExpiry"></span>
+                                </div>
+                                <input type="date" name="expiry_date" id="medExpDate" class="form-control" required>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Max Retail Price (MRP)</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMrp"></span>
+                                </div>
+                                <input type="text" name="mrp" id="medMrp" class="form-control" placeholder="e.g. ₹32.50">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Pack Size</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgePackSize"></span>
+                                </div>
+                                <input type="text" name="pack_size" id="medPackSize" class="form-control" placeholder="e.g. 10 Tablets">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Marketed By</label>
+                                <input type="text" name="marketed_by" id="medMarketedBy" class="form-control" placeholder="e.g. Micro Labs Ltd">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small mb-1">Active Composition</label>
+                                <input type="text" name="composition" id="medComposition" class="form-control" placeholder="e.g. Paracetamol IP 650 mg">
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Quantity</label>
+                                <input type="number" name="quantity" id="medQty" class="form-control" min="0" value="10" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Minimum Stock Alert</label>
+                                <input type="number" name="minimum_stock" id="medMinStock" class="form-control" min="1" value="5" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small mb-1">Assign to Family</label>
+                                <select name="family_member_id" id="medFamily" class="form-select">
+                                    <option value="">Shared Cabinet</option>
+                                    {% for fam in family_members %}
+                                    <option value="{{ fam.id }}">{{ fam.name }} ({{ fam.relationship }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small mb-1">Storage Instructions</label>
+                                <input type="text" name="storage_condition" id="medStorage" class="form-control" value="Store in a cool, dry place away from direct sunlight">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small mb-1">Patient Instructions / Notes</label>
+                                <textarea name="notes" id="medNotes" class="form-control" rows="2" placeholder="e.g. Take 1 tablet after meals as prescribed"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="btnResetScan">
+                                <i class="fas fa-undo me-1"></i> Scan Another
+                            </button>
+                            <button type="submit" class="btn btn-success rounded-pill px-5 shadow-sm" id="btnConfirmPassport">
+                                <i class="fas fa-id-card me-2"></i> Confirm & Save to Passport
+                            </button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+
+                <!-- Panel B: Educational Medicine Knowledge Card (System B) -->
+                <div class="tab-pane fade" id="panelBContent" role="tabpanel">
+                    <!-- Educational Disclaimer Banner -->
+                    <div class="alert alert-info border-info d-flex align-items-start rounded-3 mb-3 p-3">
+                        <i class="fas fa-info-circle fa-lg text-info me-2 mt-1"></i>
+                        <div class="small">
+                            <strong>Pharmacopoeia Educational Dossier:</strong>
+                            Grounding data from RxNorm, DailyMed, openFDA, and IPC. For informational and safety reference only. Not medical advice.
+                        </div>
+                    </div>
+
+                    <!-- Matched Candidate Info Card -->
+                    <div class="card bg-dark-subtle border p-3 rounded-3 mb-3" id="panelBKnowledgeCard">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1 small" id="kbClass">Analgesic</span>
+                                <h5 class="fw-bold mt-1 mb-0 text-white-contrast" id="kbCanonicalName">Canonical Medicine</h5>
+                                <p class="text-muted small mb-0 fst-italic" id="kbGenericName">Generic Composition</p>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success px-3 py-1" id="kbConfidenceBadge">95% Match</span>
+                        </div>
+
+                        <!-- Why this match? Evidence Checklist -->
+                        <div class="p-3 rounded-3 mt-3 bg-black bg-opacity-25 border" style="border-color: rgba(255,255,255,0.06) !important;">
+                            <div class="fw-bold small text-muted text-uppercase mb-2"><i class="fas fa-check-double text-success me-1"></i> Why this match? (Candidate Evidence)</div>
+                            <div class="d-flex flex-column gap-2 small" id="kbEvidenceChecklist">
+                                <!-- Populated dynamically by JS -->
+                            </div>
+                        </div>
+
+                        <!-- Clinical Details Accordion -->
+                        <div class="accordion accordion-flush mt-3" id="kbAccordion">
+                            <div class="accordion-item bg-transparent border-bottom">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed bg-transparent text-white-contrast small fw-semibold px-0 py-2" type="button" data-bs-toggle="collapse" data-bs-target="#kbUsesCol">
+                                        <i class="fas fa-notes-medical text-primary me-2"></i> Clinical Uses & Indications
+                                    </button>
+                                </h2>
+                                <div id="kbUsesCol" class="accordion-collapse collapse show">
+                                    <div class="accordion-body px-0 py-2 small text-muted" id="kbUsesText">
+                                        Indicated for relief of pain and fever.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item bg-transparent border-bottom">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed bg-transparent text-danger small fw-semibold px-0 py-2" type="button" data-bs-toggle="collapse" data-bs-target="#kbWarnCol">
+                                        <i class="fas fa-exclamation-circle me-2"></i> Critical Warnings & Precautions
+                                    </button>
+                                </h2>
+                                <div id="kbWarnCol" class="accordion-collapse collapse">
+                                    <div class="accordion-body px-0 py-2 small text-muted" id="kbWarningsText">
+                                        Do not exceed authorized dosage. Consult physician for contraindications.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item bg-transparent border-bottom">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed bg-transparent text-warning small fw-semibold px-0 py-2" type="button" data-bs-toggle="collapse" data-bs-target="#kbSideEffectsCol">
+                                        <i class="fas fa-heartbeat me-2"></i> Adverse Reactions & Side Effects
+                                    </button>
+                                </h2>
+                                <div id="kbSideEffectsCol" class="accordion-collapse collapse">
+                                    <div class="accordion-body px-0 py-2 small text-muted" id="kbSideEffectsText">
+                                        May cause mild gastrointestinal upset or drowsiness.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item bg-transparent">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed bg-transparent text-info small fw-semibold px-0 py-2" type="button" data-bs-toggle="collapse" data-bs-target="#kbStorageCol">
+                                        <i class="fas fa-box-tissue me-2"></i> Storage & Handling
+                                    </button>
+                                </h2>
+                                <div id="kbStorageCol" class="accordion-collapse collapse">
+                                    <div class="accordion-body px-0 py-2 small text-muted" id="kbStorageText">
+                                        Store below 25°C in a dry place protected from sunlight.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Source Provenance & Quick AI Action -->
+                        <div class="mt-4 pt-3 border-top d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" style="border-color: rgba(255,255,255,0.08) !important;">
+                            <span class="small text-muted" id="kbSourceSpan">
+                                <i class="fas fa-database me-1 text-success"></i> Source: RxNorm / DailyMed / IPC
+                            </span>
+                            <div class="d-flex gap-2">
+                                <a href="#" id="btnAskAiAboutScan" class="btn btn-sm btn-primary rounded-pill px-3">
+                                    <i class="fas fa-robot me-1"></i> Ask AI About This
+                                </a>
+                                <a href="#" id="btnViewFullDossier" target="_blank" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                                    <i class="fas fa-external-link-alt me-1"></i> Full Dossier
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Initial Placeholder Card for Verification -->

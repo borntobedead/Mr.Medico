@@ -109,6 +109,32 @@ class Medicine(db.Model):
             return 'bg-warning text-dark'
         else:
             return 'bg-success text-white'
+
+    @property
+    def total_quantity(self) -> int:
+        """Total quantity across all batches or default quantity."""
+        batches = self.batches.all()
+        if batches:
+            return sum(b.current_quantity for b in batches)
+        return self.quantity
+
+    @property
+    def earliest_expiry(self):
+        """Earliest expiry date across batches or medicine expiry date."""
+        earliest_batch = self.batches.first()
+        if earliest_batch:
+            return earliest_batch.expiry_date
+        return self.expiry_date
+
+    @property
+    def is_expired(self) -> bool:
+        """Whether the medicine is expired."""
+        return self.expiry_status == 'EXPIRED'
+
+    @property
+    def is_low_stock(self) -> bool:
+        """Whether the medicine is low stock or out of stock."""
+        return self.stock_status in ('LOW_STOCK', 'OUT_OF_STOCK')
             
     def to_dict(self) -> dict:
         return {

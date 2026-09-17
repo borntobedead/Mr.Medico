@@ -13,6 +13,7 @@ from routes.demo import demo_bp
 from routes.api import api_bp
 from routes.today import today_bp
 from routes.security import security_bp
+from routes.knowledge import knowledge_bp
 
 __all__ = [
     'auth_bp',
@@ -29,5 +30,6 @@ __all__ = [
     'reports_bp',
     'demo_bp',
     'api_bp',
-    'security_bp'
+    'security_bp',
+    'knowledge_bp'
 ]

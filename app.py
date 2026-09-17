@@ -25,7 +25,8 @@ from routes import (
     reports_bp,
     demo_bp,
     api_bp,
-    security_bp
+    security_bp,
+    knowledge_bp
 )
 from services.notification_service import NotificationService
 
@@ -36,7 +37,21 @@ login_manager.login_message_category = 'info'
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    try:
+        return db.session.get(User, int(user_id))
+    except Exception:
+        return None
+
+@login_manager.request_loader
+def load_user_from_request(request):
+    token = request.cookies.get('mr_medico_session')
+    if token:
+        try:
+            from services.auth_service import AuthService
+            return AuthService.validate_session_token(token)
+        except Exception:
+            return None
+    return None
 
 def create_app(config_name=None):
     if not config_name:
@@ -69,6 +84,7 @@ def create_app(config_name=None):
             {'name': 'Today Action', 'endpoint': 'today.index', 'icon': 'fas fa-calendar-check'},
             {'name': 'Medicines', 'endpoint': 'medicines.index', 'icon': 'fas fa-pills'},
             {'name': 'Scan Medicine', 'endpoint': 'scanner.index', 'icon': 'fas fa-camera'},
+            {'name': 'Medicine Library', 'endpoint': 'knowledge.index', 'icon': 'fas fa-book-medical'},
             {'name': 'Expiry Calendar', 'endpoint': 'calendar.index', 'icon': 'fas fa-calendar-alt'},
             {'name': 'Analytics', 'endpoint': 'analytics.index', 'icon': 'fas fa-chart-pie'},
             {'name': 'Notifications', 'endpoint': 'notifications.index', 'icon': 'fas fa-bell', 'badge': unread_count},
@@ -102,6 +118,7 @@ def create_app(config_name=None):
     app.register_blueprint(today_bp)
     app.register_blueprint(medicines_bp)
     app.register_blueprint(scanner_bp)
+    app.register_blueprint(knowledge_bp)
     app.register_blueprint(calendar_bp)
     app.register_blueprint(analytics_bp)
     app.register_blueprint(restock_bp)
@@ -123,7 +140,7 @@ def create_app(config_name=None):
         db.session.rollback()
         return render_template('errors/500.html'), 500
         
-    # Create DB tables
+    # Create DB tables and seed knowledge base if empty
     with app.app_context():
         try:
             if not (os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV')):
@@ -131,6 +148,11 @@ def create_app(config_name=None):
         except OSError:
             pass
         db.create_all()
+        try:
+            from services.knowledge_importer import KnowledgeImporter
+            KnowledgeImporter.seed_knowledge_base()
+        except Exception as e:
+            print(f"[KnowledgeSeeder] Seed check skipped or completed: {e}")
         
     return app
 

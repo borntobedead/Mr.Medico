@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}Drug Interaction Checker — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-exclamation-triangle text-warning me-2"></i> Clinical Drug Interaction Checker</h2>
+        <p class="text-muted mb-0">Cross-reference two or more medicines or active substances to detect adverse pharmacodynamic and pharmacokinetic interactions.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('knowledge.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-book-medical me-1"></i> Medicine Library
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Input Form -->
+    <div class="col-lg-5">
+        <div class="card card-healthcare p-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="fas fa-pills text-primary me-2"></i> Check Interaction Profile</h5>
+            <p class="small text-muted mb-3">Enter two or more medicines or active ingredients separated by commas (e.g. <code>Paracetamol, Ibuprofen</code> or <code>Telmisartan, Ibuprofen</code> or <code>Ciprofloxacin, Calcium</code>):</p>
+
+            <form method="POST" action="{{ url_for('knowledge.interactions_checker') }}">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Medicines or Active Substances</label>
+                    <textarea name="medicines_list" class="form-control" rows="3" placeholder="e.g. Ciprofloxacin, Calcium Carbonate" required>{{ selected_items|join(', ') }}</textarea>
+                    <div class="form-text small" style="color: #94a3b8 !important;">Separate multiple entries with commas.</div>
+                </div>
+
+                <button type="submit" class="btn btn-warning w-100 py-2 fw-semibold rounded-pill">
+                    <i class="fas fa-search me-1"></i> Scan for Drug Interactions
+                </button>
+            </form>
+
+            <div class="mt-4 pt-3 border-top" style="border-color: rgba(255,255,255,0.08) !important;">
+                <h6 class="small fw-bold text-muted mb-2">Common Quick Checks:</h6>
+                <div class="d-flex flex-column gap-2">
+                    <button class="btn btn-sm btn-outline-secondary text-start rounded-3" onclick="document.querySelector('textarea[name=medicines_list]').value='Telmisartan, Ibuprofen';">
+                        <i class="fas fa-bolt text-danger me-1"></i> Telmisartan + Ibuprofen (ARB & NSAID)
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary text-start rounded-3" onclick="document.querySelector('textarea[name=medicines_list]').value='Ciprofloxacin, Calcium Carbonate and Vitamin D3';">
+                        <i class="fas fa-bolt text-danger me-1"></i> Ciprofloxacin + Calcium (Chelation)
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary text-start rounded-3" onclick="document.querySelector('textarea[name=medicines_list]').value='Paracetamol, Ibuprofen';">
+                        <i class="fas fa-check text-success me-1"></i> Paracetamol + Ibuprofen (Dual Analgesia)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Display -->
+    <div class="col-lg-7">
+        <div class="card card-healthcare p-4 shadow-sm h-100">
+            <h5 class="fw-bold mb-3"><i class="fas fa-notes-medical text-primary me-2"></i> Interaction Telemetry Results</h5>
+
+            {% if selected_items %}
+                {% if results %}
+                <div class="alert alert-danger border-danger mb-4 d-flex align-items-center gap-3">
+                    <i class="fas fa-exclamation-circle fa-2x text-danger"></i>
+                    <div>
+                        <div class="fw-bold">{{ results|length }} clinically recognized interaction(s) detected!</div>
+                        <div class="small">Review management instructions below and consult your prescribing physician.</div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column gap-3">
+                    {% for inter in results %}
+                    <div class="p-3 rounded-3 border {% if inter.severity == 'Major' %}border-danger bg-danger-subtle text-danger-emphasis{% else %}border-warning bg-warning-subtle text-warning-emphasis{% endif %}">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold">{{ inter.ingredient_a }} + {{ inter.ingredient_b }}</span>
+                            <span class="badge {% if inter.severity == 'Major' %}bg-danger text-white{% else %}bg-warning text-dark{% endif %} px-3 py-1">
+                                {{ inter.severity }} Severity
+                            </span>
+                        </div>
+                        <p class="small mb-2">{{ inter.interaction_description }}</p>
+                        <div class="small bg-black bg-opacity-25 p-2 rounded-2 mt-2">
+                            <strong><i class="fas fa-user-md me-1"></i> Clinical Guidance:</strong> {{ inter.clinical_management }}
+                        </div>
+                        <div class="small text-muted mt-2 text-end" style="font-size: 0.72rem;">
+                            Source: {{ inter.source }}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-success border-success mb-4 d-flex align-items-center gap-3">
+                    <i class="fas fa-check-circle fa-2x text-success"></i>
+                    <div>
+                        <div class="fw-bold">No high-risk contraindications found</div>
+                        <div class="small">No major known drug interactions were identified between the specified substances in the pharmacopoeia index.</div>
+                    </div>
+                </div>
+                {% endif %}
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-prescription-bottle-alt fa-3x text-muted mb-3"></i>
+                <h6 class="text-muted">Enter substances on the left to analyze cross-reactivity</h6>
+                <p class="small text-muted">Supports generic molecules, brand names, and active chemical entities.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

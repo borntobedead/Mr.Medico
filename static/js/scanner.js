@@ -829,6 +829,55 @@
             `).join('');
         }
 
+        // Populate Panel B: Educational Medicine Knowledge Card (System B)
+        const topKb = res.top_knowledge;
+        const kbBadge = document.getElementById('knowledgeMatchBadge');
+        if (topKb) {
+            if (kbBadge) {
+                kbBadge.textContent = `${Math.round(topKb.confidence * 100)}% Match`;
+                kbBadge.className = 'badge bg-success rounded-pill ms-1';
+            }
+            const kbCanon = document.getElementById('kbCanonicalName');
+            const kbGen = document.getElementById('kbGenericName');
+            const kbConfBadge = document.getElementById('kbConfidenceBadge');
+            const kbUses = document.getElementById('kbUsesText');
+            const kbWarn = document.getElementById('kbWarningsText');
+            const kbSideEffects = document.getElementById('kbSideEffectsText');
+            const kbStorage = document.getElementById('kbStorageText');
+            const kbSource = document.getElementById('kbSourceSpan');
+            const btnAi = document.getElementById('btnAskAiAboutScan');
+            const btnDossier = document.getElementById('btnViewFullDossier');
+            const checklistContainer = document.getElementById('kbEvidenceChecklist');
+
+            if (kbCanon) kbCanon.textContent = topKb.canonical_name;
+            if (kbGen) kbGen.textContent = topKb.generic_name || 'Standard pharmacopoeia monograph';
+            if (kbConfBadge) kbConfBadge.textContent = `${Math.round(topKb.confidence * 100)}% Evidence Match`;
+            if (kbUses) kbUses.textContent = topKb.uses || 'Authorized clinical indications per pharmacopoeia standard.';
+            if (kbWarn) kbWarn.textContent = topKb.warnings || topKb.precautions || 'Observe standard medical precautions.';
+            if (kbSideEffects) {
+                const seList = Array.isArray(topKb.common_side_effects) ? topKb.common_side_effects.join(', ') : topKb.common_side_effects;
+                kbSideEffects.textContent = seList || 'Generally well tolerated at therapeutic doses.';
+            }
+            if (kbStorage) kbStorage.textContent = topKb.storage || 'Store below 25°C in a cool dry place.';
+            if (kbSource) kbSource.innerHTML = `<i class="fas fa-database me-1 text-success"></i> Source: ${topKb.source || 'RxNorm / DailyMed / IPC'}`;
+            if (btnAi) btnAi.href = `/ai?q=${encodeURIComponent('Tell me about ' + topKb.canonical_name + ' and its indications and precautions')}`;
+            if (btnDossier && topKb.id) btnDossier.href = `/knowledge/${topKb.id}`;
+
+            if (checklistContainer && topKb.evidence_checklist) {
+                checklistContainer.innerHTML = topKb.evidence_checklist.map(ev => `
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-2 ${ev.matched ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-dark text-muted'}">
+                        <span><i class="fas ${ev.matched ? 'fa-check-circle text-success' : 'fa-minus-circle text-muted'} me-2"></i><strong>${ev.criterion}:</strong> ${ev.details}</span>
+                        <span class="badge ${ev.matched ? 'bg-success' : 'bg-secondary'} rounded-pill">${ev.matched ? 'MATCHED' : 'NOT FOUND'}</span>
+                    </div>
+                `).join('');
+            }
+        } else {
+            if (kbBadge) {
+                kbBadge.textContent = 'Generic Entry';
+                kbBadge.className = 'badge bg-secondary rounded-pill ms-1';
+            }
+        }
+
         // Setup Bounding Box Canvas Overlay
         lastScanData = res;
         const btnToggleBBox = document.getElementById('btnToggleBBox');

@@ -21,6 +21,7 @@ from services.security_service import SecurityService
 from models.field_evidence import MedicineFieldEvidence
 from services.scan_orchestrator import ScanOrchestrator
 from services.image_preprocessing_service import ImagePreprocessingService
+from services.knowledge_service import KnowledgeService
 
 scanner_bp = Blueprint('scanner', __name__)
 
@@ -194,6 +195,33 @@ def process_scan():
     except Exception as e:
         db.session.rollback()
         print(f"[Scanner] Failed to save scan and evidence records: {e}")
+
+    # 5. Knowledge candidate matching & evidence checklist
+    try:
+        extracted = scan_result.get('extracted_data', {})
+        extracted['raw_text'] = scan_result.get('debug_trace', {}).get('raw_ocr_text', '')
+        candidates = KnowledgeService.find_candidates_from_scan(extracted)
+        scan_result['knowledge_candidates'] = [
+            {
+                'id': c['medicine'].id,
+                'canonical_name': c['canonical_name'],
+                'generic_name': c['generic_name'],
+                'confidence': c['confidence'],
+                'evidence_checklist': c['evidence_checklist'],
+                'uses': c['uses'],
+                'warnings': c['warnings'],
+                'precautions': c['precautions'],
+                'common_side_effects': c['common_side_effects'],
+                'storage': c['storage'],
+                'source': c['source']
+            }
+            for c in candidates
+        ]
+        if candidates:
+            scan_result['top_knowledge'] = scan_result['knowledge_candidates'][0]
+    except Exception as e:
+        print(f"[Scanner] Knowledge candidate matching error: {e}")
+        scan_result['knowledge_candidates'] = []
 
     # Attach response metadata
     scan_result['scan_id'] = scan_id

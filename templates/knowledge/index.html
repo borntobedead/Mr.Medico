@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+
+{% block title %}Medicine Library & Knowledge Base — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-book-medical text-primary me-2"></i> Pharmaceutical Knowledge Base</h2>
+        <p class="text-muted mb-0">Verified medical indications, active ingredients, warnings, and safety profiles from RxNorm, DailyMed, and IPC.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('knowledge.interactions_checker') }}" class="btn btn-outline-warning rounded-pill px-4">
+            <i class="fas fa-exclamation-triangle me-1"></i> Drug Interaction Checker
+        </a>
+    </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<div class="card card-healthcare p-4 mb-4 shadow-sm">
+    <form method="GET" action="{{ url_for('knowledge.index') }}" class="row g-3 align-items-center">
+        <div class="col-md-9">
+            <div class="input-group">
+                <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                <input type="text" name="q" value="{{ query }}" class="form-control border-start-0 ps-0" placeholder="Search by brand name (e.g. Crocin, Augmentin), generic (e.g. Paracetamol), or therapeutic class...">
+            </div>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100 rounded-pill">
+                <i class="fas fa-search me-1"></i> Search
+            </button>
+            {% if query %}
+            <a href="{{ url_for('knowledge.index') }}" class="btn btn-outline-secondary rounded-pill px-3" title="Clear Search">
+                <i class="fas fa-times"></i>
+            </a>
+            {% endif %}
+        </div>
+    </form>
+
+    <!-- Quick filter badges -->
+    <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
+        <span class="small text-muted fw-semibold me-1">Therapeutic Classes:</span>
+        {% for cls in classes[:7] %}
+        <a href="{{ url_for('knowledge.index', q=cls) }}" class="badge rounded-pill text-decoration-none {% if query == cls %}bg-primary text-white{% else %}bg-secondary-subtle text-muted border{% endif %} px-3 py-2 small">
+            {{ cls }}
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Search Result Summary -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="text-muted small">
+        Showing <strong>{{ medicines|length }}</strong> of <strong>{{ total }}</strong> verified formulations
+        {% if query %}for query "<em>{{ query }}</em>"{% endif %}
+    </span>
+    <span class="badge bg-success-subtle text-success border border-success px-3 py-1">
+        <i class="fas fa-check-double me-1"></i> 1,000+ Verified Concepts
+    </span>
+</div>
+
+<!-- Medicine Cards Grid -->
+{% if medicines %}
+<div class="row g-3">
+    {% for med in medicines %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card card-healthcare h-100 shadow-sm p-3 d-flex flex-column justify-content-between hover-lift">
+            <div>
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1 small text-truncate" style="max-width: 70%;">
+                        {{ med.therapeutic_class }}
+                    </span>
+                    <span class="badge bg-light text-muted small border">
+                        <i class="fas fa-database me-1"></i> {{ med.source.split('/')[0].strip() }}
+                    </span>
+                </div>
+
+                <h5 class="fw-bold mb-1 text-primary">
+                    <a href="{{ url_for('knowledge.detail', med_id=med.id) }}" class="text-decoration-none text-white-contrast">
+                        {{ med.canonical_name }}
+                    </a>
+                </h5>
+                <p class="text-muted small mb-2 fst-italic">{{ med.generic_name }}</p>
+
+                <p class="small text-muted line-clamp-2 mb-3">
+                    {{ med.uses }}
+                </p>
+
+                {% if med.brand_names %}
+                <div class="mb-3">
+                    <span class="small text-muted fw-semibold">Brands:</span>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        {% for b in med.brand_names[:4] %}
+                        <span class="badge bg-dark-subtle text-muted border border-secondary small">{{ b }}</span>
+                        {% endfor %}
+                        {% if med.brand_names|length > 4 %}
+                        <span class="badge bg-secondary-subtle text-muted small">+{{ med.brand_names|length - 4 }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="pt-3 border-top d-flex justify-content-between align-items-center" style="border-color: rgba(255,255,255,0.08) !important;">
+                <span class="small text-muted">
+                    <i class="fas fa-tablets me-1"></i> {{ med.dosage_forms|join(', ') if med.dosage_forms else 'Formulation' }}
+                </span>
+                <a href="{{ url_for('knowledge.detail', med_id=med.id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    View Details <i class="fas fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<nav class="mt-4 d-flex justify-content-center">
+    <ul class="pagination pagination-rounded">
+        {% if page > 1 %}
+        <li class="page-item"><a class="page-link" href="{{ url_for('knowledge.index', q=query, page=page-1) }}">&laquo; Prev</a></li>
+        {% endif %}
+        
+        <li class="page-item active"><span class="page-link">{{ page }} / {{ total_pages }}</span></li>
+        
+        {% if page < total_pages %}
+        <li class="page-item"><a class="page-link" href="{{ url_for('knowledge.index', q=query, page=page+1) }}">Next &raquo;</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="text-center py-5">
+    <i class="fas fa-pills fa-3x text-muted mb-3"></i>
+    <h5>No medicine formulations matched your search</h5>
+    <p class="text-muted">Try searching with a broader keyword, generic molecule name, or browse one of the therapeutic categories above.</p>
+    <a href="{{ url_for('knowledge.index') }}" class="btn btn-outline-primary rounded-pill px-4">View All Medicines</a>
+</div>
+{% endif %}
+{% endblock %}

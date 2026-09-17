@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage Sessions — Mr. Medico{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="fas fa-laptop-medical text-primary me-2"></i> Active Device Sessions</h2>
+        <p class="text-muted mb-0">Review and manage devices currently signed into your Mr. Medico account.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <form action="{{ url_for('security.revoke_other_sessions') }}" method="POST" onsubmit="return confirm('Sign out all other devices? You will remain logged in on this browser.');">
+            <button type="submit" class="btn btn-outline-danger rounded-pill px-4">
+                <i class="fas fa-sign-out-alt me-1"></i> Sign Out All Other Sessions
+            </button>
+        </form>
+        <a href="{{ url_for('security.privacy') }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> Privacy Center
+        </a>
+    </div>
+</div>
+
+<div class="card card-healthcare p-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Active Sessions ({{ sessions|length }})</h5>
+        <span class="badge bg-primary-subtle text-primary border border-primary px-3 py-1">
+            <i class="fas fa-shield-alt me-1"></i> SHA-256 Hashed Tokens
+        </span>
+    </div>
+
+    {% if sessions %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr class="text-muted small">
+                    <th>Device & Browser</th>
+                    <th>IP Address</th>
+                    <th>Last Active</th>
+                    <th>Created</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="avatar-sm rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                                {% if 'mobile' in s.device_name.lower() %}
+                                <i class="fas fa-mobile-alt"></i>
+                                {% elif 'tablet' in s.device_name.lower() %}
+                                <i class="fas fa-tablet-alt"></i>
+                                {% else %}
+                                <i class="fas fa-desktop"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-semibold">
+                                    {{ s.device_name }}
+                                    {% if s.is_current %}
+                                    <span class="badge bg-success ms-1">This Device</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-muted small">{{ s.browser }} • {{ s.os }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td><code class="small text-muted">{{ s.ip_address }}</code></td>
+                    <td><span class="small">{{ s.last_active_at.strftime('%b %d, %Y %H:%M') if s.last_active_at else 'Just now' }}</span></td>
+                    <td><span class="small text-muted">{{ s.created_at.strftime('%b %d, %Y') if s.created_at else '-' }}</span></td>
+                    <td>
+                        {% if s.is_revoked %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger">Revoked</span>
+                        {% elif not s.is_valid() %}
+                        <span class="badge bg-secondary-subtle text-muted">Expired</span>
+                        {% else %}
+                        <span class="badge bg-success-subtle text-success border border-success">Active</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if not s.is_revoked and not s.is_current %}
+                        <form action="{{ url_for('security.revoke_single_session', session_id=s.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Revoke this device session?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                <i class="fas fa-ban me-1"></i> Revoke
+                            </button>
+                        </form>
+                        {% elif s.is_current %}
+                        <span class="badge bg-light text-dark border">Current</span>
+                        {% else %}
+                        <span class="text-muted small">Terminated</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5">
+        <i class="fas fa-laptop-medical fa-3x text-muted mb-3"></i>
+        <p class="text-muted mb-0">No active session records found.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

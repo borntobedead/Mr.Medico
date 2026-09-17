@@ -159,3 +159,22 @@
     border-color: #334155 !important;
     color: #93c5fd !important;
 }
+
+[data-theme="dark"] .scanner-dropzone,
+[data-bs-theme="dark"] .scanner-dropzone {
+    background-color: #111827 !important;
+    border-color: #334155 !important;
+}
+
+[data-theme="dark"] .scanner-dropzone:hover,
+[data-bs-theme="dark"] .scanner-dropzone:hover {
+    background-color: rgba(37, 99, 235, 0.08) !important;
+    border-color: #3b82f6 !important;
+}
+
+[data-theme="dark"] .scanner-dropzone.drag-active,
+[data-bs-theme="dark"] .scanner-dropzone.drag-active {
+    background-color: rgba(37, 99, 235, 0.15) !important;
+    border-color: #60a5fa !important;
+}
+

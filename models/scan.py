@@ -15,7 +15,10 @@ class ScanRecord(db.Model):
     
     verification_status = db.Column(db.String(50), default='PENDING_VERIFICATION') # PENDING_VERIFICATION, VERIFIED, MANUALLY_CORRECTED
     image_path = db.Column(db.String(255), nullable=True)
+    extracted_json = db.Column(db.Text, default='{}')
+    quality_notes = db.Column(db.String(255), default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    verified_at = db.Column(db.DateTime, nullable=True)
 
     def to_dict(self):
         return {
@@ -26,5 +29,8 @@ class ScanRecord(db.Model):
             'barcode_data': self.barcode_data,
             'confidence_score': self.confidence_score,
             'verification_status': self.verification_status,
-            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S')
+            'quality_notes': self.quality_notes,
+            'image_path': self.image_path,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else '',
+            'verified_at': self.verified_at.strftime('%Y-%m-%d %H:%M:%S') if self.verified_at else None
         }

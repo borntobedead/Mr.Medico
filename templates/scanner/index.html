@@ -4,113 +4,258 @@
 
 {% block content %}
 <div class="mb-4">
-    <h2 class="fw-bold mb-1"><i class="fas fa-camera text-primary me-2"></i> Camera Medicine Scanner</h2>
-    <p class="text-muted mb-0">Capture or upload medicine packaging to automatically extract name, batch, dosage, and expiry dates.</p>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fas fa-camera text-primary me-2"></i> Scan Medicine Packaging</h2>
+            <p class="text-muted mb-0">Capture, drop, or paste medicine packaging to extract verified details and generate a digital Medicine Passport.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('medicines.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+                <i class="fas fa-pills me-1"></i> Medicines Cabinet
+            </a>
+            <a href="{{ url_for('medicines.import_csv') }}" class="btn btn-outline-primary rounded-pill px-3">
+                <i class="fas fa-file-csv me-1"></i> CSV Import
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Privacy & Security Notice Banner -->
+<div class="alert alert-info border-info-subtle bg-info-subtle text-info-emphasis rounded-3 py-2 px-3 mb-4 d-flex align-items-center justify-content-between small">
+    <div>
+        <i class="fas fa-shield-alt me-2"></i>
+        <strong>Privacy Assured:</strong> Your packaging image is processed solely to extract medicine details. Images undergo client-side & server-side validation and you must review the result before committing to your cabinet.
+    </div>
+    <span class="badge bg-info text-white rounded-pill d-none d-md-inline-block">Zero External Ad Tracking</span>
 </div>
 
 <div class="row g-4">
-    <!-- Camera Viewport & Capture Options -->
+    <!-- Left Column: Multi-Modal Upload & Preview Center -->
     <div class="col-lg-5">
-        <div class="card card-healthcare p-4 text-center">
-            <h5 class="fw-bold mb-3">Capture Packaging</h5>
+        <div class="card card-healthcare p-4 position-relative" id="scannerCard">
+            
+            <!-- State 1: Central Drag & Drop Zone (IDLE) -->
+            <div id="dropZoneContainer">
+                <div class="scanner-dropzone p-5 text-center rounded-4" id="dropZone" tabindex="0" role="button" aria-label="Drop medicine image here or press Enter to browse">
+                    <div id="dropZoneIdleContent">
+                        <div class="scanner-icon-badge mb-3 mx-auto">
+                            <i class="fas fa-camera fa-2x text-primary"></i>
+                        </div>
+                        <h4 class="fw-bold mb-2">Scan Your Medicine</h4>
+                        <p class="text-muted small mb-3">Drag & drop medicine image here, or browse from your device</p>
+                        
+                        <div class="mb-3">
+                            <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" id="btnBrowseFile">
+                                <i class="fas fa-folder-open me-2"></i> Browse Image
+                            </button>
+                            <input type="file" id="filePickerInput" accept="image/jpeg,image/png,image/webp" class="d-none">
+                        </div>
 
-            <!-- Viewport Container -->
-            <div class="position-relative bg-dark rounded-4 overflow-hidden mb-3 d-flex align-items-center justify-content-center" style="min-height: 280px; max-height: 340px;">
-                <!-- Placeholder when camera is off -->
-                <div id="cameraPlaceholder" class="text-white-50 p-4">
-                    <i class="fas fa-camera-retro fa-3x mb-3 text-secondary"></i>
-                    <p class="small mb-0">Open your device camera or upload a clear photo of the medicine box/strip.</p>
+                        <div class="text-muted small mb-3" style="font-size: 0.75rem;">
+                            JPG • PNG • WEBP • max {{ max_file_size_mb }} MB • min 300×300 px
+                        </div>
+
+                        <!-- Quick Action Pills -->
+                        <div class="d-flex justify-content-center gap-2 flex-wrap pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnTriggerCamera">
+                                <i class="fas fa-video text-danger me-1"></i> Use Camera
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnPasteClipboard">
+                                <i class="fas fa-paste text-success me-1"></i> Paste Image <kbd class="small ms-1">Ctrl+V</kbd>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Active Drag-Over Overlay -->
+                    <div id="dropZoneActiveContent" class="d-none py-4">
+                        <div class="pulse-upload-icon mb-3">
+                            <i class="fas fa-cloud-download-alt fa-3x text-primary"></i>
+                        </div>
+                        <h4 class="fw-bold text-primary mb-1">📥 DROP IMAGE HERE</h4>
+                        <p class="text-muted mb-0">Release to start scanning medicine packaging</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- State 2: Image Preview Card (IMAGE_SELECTED) -->
+            <div id="imagePreviewContainer" class="d-none">
+                <div class="position-relative bg-dark rounded-4 overflow-hidden mb-3 text-center" style="max-height: 320px;">
+                    <img id="imagePreviewElement" class="img-fluid rounded-4 object-fit-contain w-100" style="max-height: 320px;" alt="Medicine Preview">
+                    
+                    <!-- Scanner Laser Overlay (Active during SCANNING state) -->
+                    <div id="scannerLaserBar" class="scanner-laser d-none"></div>
                 </div>
 
-                <!-- Video Stream Feed -->
-                <video id="cameraVideo" autoplay playsinline class="w-100 h-100 object-fit-cover" style="display: none;"></video>
+                <!-- File Metadata Badge -->
+                <div class="d-flex align-items-center justify-content-between p-2 px-3 bg-light-subtle rounded-3 border mb-3">
+                    <div class="overflow-hidden me-2">
+                        <div class="fw-bold text-truncate small" id="previewFileName">medicine_pack.jpg</div>
+                        <div class="text-muted small" style="font-size: 0.75rem;" id="previewFileSize">1.8 MB</div>
+                    </div>
+                    <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 small">
+                        <i class="fas fa-check-circle me-1"></i> Ready
+                    </span>
+                </div>
 
-                <!-- Snapshot Preview -->
-                <img id="snapshotPreview" class="w-100 h-100 object-fit-contain" style="display: none;" alt="Snapshot preview">
+                <!-- Quality Advisory Alert (if lighting or resolution warning detected) -->
+                <div id="qualityWarningBox" class="alert alert-warning py-2 px-3 small rounded-3 mb-3 d-none">
+                    <i class="fas fa-lightbulb me-1 text-warning"></i>
+                    <span id="qualityWarningText"></span>
+                </div>
 
-                <!-- Hidden Canvas for capture -->
-                <canvas id="captureCanvas" style="display: none;"></canvas>
+                <!-- Scanning Progress Animation / States -->
+                <div id="scanStatusContainer" class="p-3 bg-primary-subtle text-primary rounded-3 mb-3 d-none">
+                    <div class="d-flex align-items-center mb-2">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        <span class="fw-bold small" id="scanStatusHeading">Analyzing packaging...</span>
+                    </div>
+                    <div class="progress rounded-pill" style="height: 6px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 100%;"></div>
+                    </div>
+                    <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="scanStatusDetail">Reading labels and checking for barcode/expiry...</div>
+                </div>
+
+                <!-- Action Controls Bar -->
+                <div class="d-flex gap-2 flex-wrap justify-content-between">
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="btnChangeImage">
+                            <i class="fas fa-sync-alt me-1"></i> Change
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="btnOpenCropper">
+                            <i class="fas fa-crop me-1"></i> Crop
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" id="btnRemoveImage">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" id="btnExecuteScan">
+                        <i class="fas fa-search me-1"></i> Scan Medicine
+                    </button>
+                </div>
             </div>
 
-            <!-- Action Controls -->
-            <div class="d-flex justify-content-center gap-2 mb-3">
-                <button type="button" id="btnStartCamera" class="btn btn-primary rounded-pill px-4" onclick="startCamera()">
-                    <i class="fas fa-video me-1"></i> Open Camera
-                </button>
-                <button type="button" id="btnCapture" class="btn btn-success rounded-pill px-4" style="display: none;" onclick="captureSnapshot()">
-                    <i class="fas fa-camera me-1"></i> Take Photo
-                </button>
+            <!-- Error Banner with Smart Suggestions -->
+            <div id="scanErrorContainer" class="alert alert-danger rounded-3 mt-3 d-none">
+                <div class="d-flex align-items-start">
+                    <i class="fas fa-exclamation-circle fa-lg me-2 mt-1 text-danger"></i>
+                    <div>
+                        <strong id="scanErrorMessage">Scanning was unsuccessful.</strong>
+                        <div class="mt-2 small">
+                            <strong>Suggestions for a better scan:</strong>
+                            <ul class="mb-0 ps-3 mt-1 text-muted">
+                                <li>Ensure good, even lighting without reflections or glare.</li>
+                                <li>Capture the printed expiration date and batch code area clearly.</li>
+                                <li>Flatten blister strips or straighten the medicine box.</li>
+                            </ul>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill mt-2" id="btnErrorRetry">
+                            <i class="fas fa-redo me-1"></i> Try Again
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            <!-- Or File Upload Option -->
-            <div class="position-relative my-3">
-                <hr class="text-muted">
-                <span class="position-absolute top-50 start-50 translate-middle px-3 bg-card text-muted small fw-semibold">OR UPLOAD PHOTO</span>
+            <!-- Recent Scans History Mini-Drawer -->
+            <div class="mt-4 pt-3 border-top">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold small text-muted text-uppercase"><i class="fas fa-history me-1"></i> Recent Scans</span>
+                    <button class="btn btn-link btn-sm p-0 text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#scanHistoryCollapse">
+                        Toggle
+                    </button>
+                </div>
+                <div class="collapse show" id="scanHistoryCollapse">
+                    <div class="list-group list-group-flush small" id="recentScansList">
+                        {% if recent_scans %}
+                            {% for s in recent_scans %}
+                            <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center bg-transparent">
+                                <div>
+                                    <div class="fw-semibold">{{ s.scan_type }} Scan</div>
+                                    <div class="text-muted" style="font-size: 0.7rem;">{{ s.created_at.strftime('%d %b %Y, %H:%M') }}</div>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge {% if s.verification_status == 'VERIFIED' %}bg-success{% else %}bg-warning text-dark{% endif %} rounded-pill">
+                                        {{ s.verification_status }}
+                                    </span>
+                                    <div class="text-muted" style="font-size: 0.7rem;">{{ s.confidence_score }}% confidence</div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="text-muted py-2" style="font-size: 0.8rem;">No past scans yet. Drag or capture an image above!</div>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
 
-            <div>
-                <label for="fileInput" class="btn btn-outline-secondary rounded-pill px-4 w-100 py-2">
-                    <i class="fas fa-cloud-upload-alt me-2"></i> Select Image from Device
-                </label>
-                <input type="file" id="fileInput" accept="image/*" class="d-none" onchange="handleFileUpload(event)">
-                <div class="form-text small mt-2">Supports JPG, PNG, WEBP (Max 8 MB)</div>
-            </div>
-
-            <!-- Scanning Spinner & Loading Indicator -->
-            <div id="scanLoading" class="mt-4 p-3 bg-light rounded-3" style="display: none;">
-                <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
-                <span class="fw-semibold text-primary">Scanning medicine packaging... Extracting information...</span>
-            </div>
         </div>
     </div>
 
-    <!-- Right Column: Verification & Confirmation Form -->
+    <!-- Right Column: Verification & Passport Generation Form -->
     <div class="col-lg-7">
-        <div id="verificationSection" class="card card-healthcare p-4 p-md-5" style="display: none;">
-            <!-- Mandatory Safety Callout -->
+        <!-- Verification Card (Revealed after scan or when verifying) -->
+        <div id="verificationSection" class="card card-healthcare p-4 p-md-5 d-none">
+            
+            <!-- Mandatory Human-in-the-Loop Safety Alert -->
             <div class="alert alert-warning border-warning d-flex align-items-center rounded-3 mb-4" role="alert">
-                <i class="fas fa-exclamation-triangle fa-2x me-3 text-warning"></i>
+                <i class="fas fa-user-check fa-2x me-3 text-warning"></i>
                 <div class="small">
-                    <strong>Please verify the extracted information before saving:</strong>
-                    OCR and AI vision are assistant tools and must be manually cross-checked against the actual packaging.
+                    <strong>Human-in-the-Loop Verification Required:</strong>
+                    Always cross-check extracted medicine details against the physical package before saving to your cabinet and issuing the Medicine Passport.
                 </div>
             </div>
 
-            <!-- Confidence Meter -->
-            <div class="d-flex align-items-center justify-content-between p-3 rounded-3 mb-4" style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.2);">
+            <!-- Overall Confidence Header Meter -->
+            <div class="d-flex align-items-center justify-content-between p-3 rounded-3 mb-4" style="background: rgba(37, 99, 235, 0.06); border: 1px solid rgba(37, 99, 235, 0.15);">
                 <div>
-                    <span class="small fw-semibold text-primary"><i class="fas fa-microchip me-1"></i> Scanner Confidence</span>
-                    <div class="h5 fw-bold mb-0 text-primary" id="confidenceScoreDisplay">85%</div>
+                    <span class="small fw-semibold text-primary"><i class="fas fa-microchip me-1"></i> Scanner Overall Confidence</span>
+                    <div class="h4 fw-bold mb-0 text-primary" id="confidenceScoreDisplay">85%</div>
                 </div>
                 <div class="w-50">
-                    <div class="progress rounded-pill" style="height: 10px; background-color: rgba(255, 255, 255, 0.2);">
+                    <div class="progress rounded-pill" style="height: 10px; background-color: rgba(200, 200, 200, 0.3);">
                         <div id="confidenceProgressBar" class="progress-bar bg-success" role="progressbar" style="width: 85%;"></div>
                     </div>
-                    <div class="text-end small text-muted mt-1" style="font-size: 0.7rem;">Verified by Human in the Loop</div>
+                    <div class="text-end small text-muted mt-1" style="font-size: 0.7rem;" id="confidenceRatingLabel">High Confidence</div>
                 </div>
             </div>
 
             <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
 
-            <form method="POST" action="{{ url_for('medicines.add') }}">
-                <!-- Hidden image path to attach captured photo to record -->
+            <!-- The Verification Form -->
+            <form id="verificationForm" method="POST" action="{{ url_for('scanner.confirm_scan') }}">
+                <!-- Hidden fields for scan linkage & image path -->
                 <input type="hidden" name="image_path" id="medImagePath">
+                <input type="hidden" name="scan_id" id="medScanId">
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-7">
-                        <label class="form-label fw-semibold small">Medicine Name <span class="text-danger">*</span></label>
-                        <input type="text" name="name" id="medName" class="form-control" required>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Medicine Name <span class="text-danger">*</span></label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeName"></span>
+                        </div>
+                        <input type="text" name="name" id="medName" class="form-control" required placeholder="e.g. Dolo 650">
                     </div>
                     <div class="col-md-5">
-                        <label class="form-label fw-semibold small">Generic / Salt Name</label>
-                        <input type="text" name="generic_name" id="medGeneric" class="form-control">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Generic / Salt Name</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeGeneric"></span>
+                        </div>
+                        <input type="text" name="generic_name" id="medGeneric" class="form-control" placeholder="e.g. Paracetamol">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Dosage / Strength</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeDosage"></span>
+                        </div>
+                        <input type="text" name="dosage" id="medDosage" class="form-control" placeholder="e.g. 650mg">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Dosage / Strength</label>
-                        <input type="text" name="dosage" id="medDosage" class="form-control" placeholder="e.g. 500mg">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Category</label>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Category</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeCategory"></span>
+                        </div>
                         <select name="category" id="medCategory" class="form-select">
                             {% for cat in categories %}
                             <option value="{{ cat }}">{{ cat | capitalize }}</option>
@@ -118,38 +263,58 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Form</label>
-                        <input type="text" name="form" id="medForm" class="form-control" value="Strip">
+                        <label class="form-label fw-semibold small mb-1">Dosage Form</label>
+                        <input type="text" name="form" id="medForm" class="form-control" value="Strip" placeholder="Strip, Bottle, etc.">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold small mb-1">Brand Name (if distinct)</label>
+                        <input type="text" name="brand_name" id="medBrand" class="form-control" placeholder="e.g. Micro Labs">
+                    </div>
+                    <div class="col-md-6">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Manufacturer</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMfg"></span>
+                        </div>
+                        <input type="text" name="manufacturer" id="medManufacturer" class="form-control" placeholder="e.g. Micro Labs Ltd">
                     </div>
                 </div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Batch Number</label>
-                        <input type="text" name="batch_number" id="medBatch" class="form-control font-monospace">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Batch / Lot Number</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeBatch"></span>
+                        </div>
+                        <input type="text" name="batch_number" id="medBatch" class="form-control font-monospace" placeholder="e.g. B12345">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Manufacturing Date</label>
+                        <label class="form-label fw-semibold small mb-1">Mfg Date</label>
                         <input type="date" name="manufacturing_date" id="medMfgDate" class="form-control">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Expiry Date <span class="text-danger">*</span></label>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Expiry Date <span class="text-danger">*</span></label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeExpiry"></span>
+                        </div>
                         <input type="date" name="expiry_date" id="medExpDate" class="form-control" required>
                     </div>
                 </div>
 
                 <div class="row g-3 mb-4">
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Quantity</label>
+                        <label class="form-label fw-semibold small mb-1">Quantity</label>
                         <input type="number" name="quantity" id="medQty" class="form-control" min="0" value="10" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Minimum Stock Alert</label>
-                        <input type="number" name="minimum_stock" class="form-control" min="0" value="5" required>
+                        <label class="form-label fw-semibold small mb-1">Minimum Stock Alert</label>
+                        <input type="number" name="minimum_stock" id="medMinStock" class="form-control" min="1" value="5" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">Assign to Family</label>
-                        <select name="family_member_id" class="form-select">
+                        <label class="form-label fw-semibold small mb-1">Assign to Family</label>
+                        <select name="family_member_id" id="medFamily" class="form-select">
                             <option value="">Shared Cabinet</option>
                             {% for fam in family_members %}
                             <option value="{{ fam.id }}">{{ fam.name }} ({{ fam.relationship }})</option>
@@ -157,15 +322,21 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label fw-semibold small">Storage Instructions</label>
-                        <input type="text" name="storage_condition" id="medStorage" class="form-control" value="Store in a cool, dry place">
+                        <label class="form-label fw-semibold small mb-1">Storage Instructions</label>
+                        <input type="text" name="storage_condition" id="medStorage" class="form-control" value="Store in a cool, dry place away from direct sunlight">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small mb-1">Patient Instructions / Notes</label>
+                        <textarea name="notes" id="medNotes" class="form-control" rows="2" placeholder="e.g. Take 1 tablet after meals as prescribed"></textarea>
                     </div>
                 </div>
 
-                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="location.reload()">Cancel</button>
-                    <button type="submit" class="btn btn-success rounded-pill px-5">
-                        <i class="fas fa-check-circle me-1"></i> Confirm & Save to Cabinet
+                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="btnResetScan">
+                        <i class="fas fa-undo me-1"></i> Scan Another
+                    </button>
+                    <button type="submit" class="btn btn-success rounded-pill px-5 shadow-sm" id="btnConfirmPassport">
+                        <i class="fas fa-id-card me-2"></i> Confirm & Save to Passport
                     </button>
                 </div>
             </form>
@@ -173,9 +344,77 @@
 
         <!-- Initial Placeholder Card for Verification -->
         <div id="initialVerificationPlaceholder" class="card card-healthcare p-5 text-center text-muted">
-            <i class="fas fa-file-invoice fa-3x mb-3 text-secondary"></i>
-            <h5 class="fw-bold text-secondary">Awaiting Scanned Image</h5>
-            <p class="small mb-0 col-md-8 mx-auto">Once you capture or upload a medicine package photo, the extracted details will appear here for your review and confirmation.</p>
+            <div class="p-4">
+                <i class="fas fa-file-invoice fa-3x mb-3 text-secondary opacity-50"></i>
+                <h5 class="fw-bold text-secondary">Awaiting Medicine Scan</h5>
+                <p class="small mb-0 col-md-9 mx-auto">Drop a medicine packaging photo or capture one using your camera. Mr. Medico will automatically extract medicine details, calculate confidence, and allow you to verify before creating the official <strong>Medicine Passport</strong>.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Camera Modal / Viewport -->
+<div class="modal fade" id="cameraModal" tabindex="-1" aria-labelledby="cameraModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white border-0 py-3">
+                <h5 class="modal-title fs-6 fw-bold" id="cameraModalLabel"><i class="fas fa-camera me-2"></i> Camera Viewport</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" onclick="stopCameraStream()"></button>
+            </div>
+            <div class="modal-body p-0 bg-black text-center position-relative" style="min-height: 380px;">
+                <video id="modalVideo" autoplay playsinline class="w-100 h-100 object-fit-cover" style="max-height: 480px;"></video>
+                <canvas id="modalCanvas" class="d-none"></canvas>
+                
+                <!-- Target reticle / guide overlay -->
+                <div class="position-absolute top-50 start-50 translate-middle pointer-events-none" style="width: 75%; height: 60%; border: 2px dashed rgba(255,255,255,0.7); border-radius: 12px;"></div>
+            </div>
+            <div class="modal-footer bg-dark border-0 justify-content-between py-3">
+                <button type="button" class="btn btn-outline-light rounded-pill px-3" id="btnSwitchCamera">
+                    <i class="fas fa-sync-alt me-1"></i> Flip Camera
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal" onclick="stopCameraStream()">Cancel</button>
+                    <button type="button" class="btn btn-success rounded-pill px-4" id="btnSnapPhoto">
+                        <i class="fas fa-camera me-1"></i> Take Photo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Image Cropper Modal -->
+<div class="modal fade" id="cropperModal" tabindex="-1" aria-labelledby="cropperModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fs-6 fw-bold" id="cropperModalLabel"><i class="fas fa-crop me-2 text-primary"></i> Crop Medicine Packaging</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3 text-center bg-dark rounded-bottom">
+                <p class="small text-white-50 mb-2">Drag the corner handles to frame the medicine name, batch, or expiry text:</p>
+                <div class="position-relative d-inline-block overflow-hidden" id="cropperContainer" style="max-width: 100%; max-height: 420px;">
+                    <canvas id="cropCanvas" class="img-fluid rounded-3 shadow"></canvas>
+                </div>
+            </div>
+            <div class="modal-footer border-top py-2 justify-content-between">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4" id="btnApplyCrop">
+                    <i class="fas fa-check me-1"></i> Apply Crop
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast for clipboard paste feedback -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080">
+    <div id="pasteToast" class="toast align-items-center text-bg-success border-0 rounded-3 shadow" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-check-circle me-2"></i> Image pasted successfully from clipboard!
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
     </div>
 </div>
@@ -183,15 +422,4 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
-<script>
-    // Toggle placeholder when verification section opens
-    const observer = new MutationObserver(() => {
-        const sec = document.getElementById('verificationSection');
-        const ph = document.getElementById('initialVerificationPlaceholder');
-        if (sec.style.display !== 'none') {
-            ph.style.display = 'none';
-        }
-    });
-    observer.observe(document.getElementById('verificationSection'), { attributes: true, attributeFilter: ['style'] });
-</script>
 {% endblock %}

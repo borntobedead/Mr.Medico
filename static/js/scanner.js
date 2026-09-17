@@ -1,166 +1,756 @@
-// ==========================================================================
-// Mr. Medico - Camera Scanner & OCR Processor
-// ==========================================================================
+/**
+ * ============================================================================
+ * Mr. Medico — Production Medicine Image Scanner Controller
+ * Multi-Modal Ingestion: Drag & Drop, File Browse, Camera Viewport, Clipboard Paste,
+ * Canvas Cropper, Client Quality Assistant, and Verification to Medicine Passport.
+ * ============================================================================
+ */
 
-let stream = null;
+(function () {
+    'use strict';
 
-async function startCamera() {
-    const video = document.getElementById('cameraVideo');
-    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
-    const btnStart = document.getElementById('btnStartCamera');
-    const btnCapture = document.getElementById('btnCapture');
-    
-    try {
-        stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+    // State Variables
+    let currentFile = null;
+    let currentObjectUrl = null;
+    let cameraStream = null;
+    let currentFacingMode = 'environment';
+    let cameraModalInstance = null;
+    let cropperModalInstance = null;
+
+    // Crop State
+    let cropImage = null;
+    let cropRect = { x: 50, y: 50, w: 200, h: 200 };
+    let isDraggingCrop = false;
+    let dragHandle = null;
+    let startMousePos = { x: 0, y: 0 };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initDropZone();
+        initFilePicker();
+        initClipboardPaste();
+        initCamera();
+        initCropper();
+        initScanEngine();
+        initVerificationForm();
+    });
+
+    /* ==========================================================================
+       1. Drag & Drop Controller
+       ========================================================================== */
+    function initDropZone() {
+        const dropZone = document.getElementById('dropZone');
+        const idleContent = document.getElementById('dropZoneIdleContent');
+        const activeContent = document.getElementById('dropZoneActiveContent');
+        let dragCounter = 0;
+
+        // Prevent default browser file opening across entire window
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            window.addEventListener(eventName, (e) => e.preventDefault(), false);
+            document.body.addEventListener(eventName, (e) => e.preventDefault(), false);
         });
-        video.srcObject = stream;
-        video.style.display = 'block';
-        cameraPlaceholder.style.display = 'none';
-        btnStart.style.display = 'none';
-        btnCapture.style.display = 'inline-flex';
-    } catch (err) {
-        console.error('Camera access error:', err);
-        alert('Could not access device camera. You can still upload a picture of the packaging directly using the file upload option below.');
+
+        if (!dropZone) return;
+
+        dropZone.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            dropZone.classList.add('drag-active');
+            if (idleContent) idleContent.classList.add('d-none');
+            if (activeContent) activeContent.classList.remove('d-none');
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter <= 0) {
+                dragCounter = 0;
+                dropZone.classList.remove('drag-active');
+                if (idleContent) idleContent.classList.remove('d-none');
+                if (activeContent) activeContent.classList.add('d-none');
+            }
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropZone.classList.remove('drag-active');
+            if (idleContent) idleContent.classList.remove('d-none');
+            if (activeContent) activeContent.classList.add('d-none');
+
+            const files = e.dataTransfer.files;
+            if (files && files.length > 0) {
+                handleSelectedFile(files[0]);
+            }
+        });
+
+        // Keyboard navigation (Enter or Space triggers file picker)
+        dropZone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                document.getElementById('filePickerInput')?.click();
+            }
+        });
     }
-}
 
-function stopCamera() {
-    if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
-    }
-}
+    /* ==========================================================================
+       2. File Picker Controller
+       ========================================================================== */
+    function initFilePicker() {
+        const btnBrowse = document.getElementById('btnBrowseFile');
+        const fileInput = document.getElementById('filePickerInput');
 
-function captureSnapshot() {
-    const video = document.getElementById('cameraVideo');
-    const canvas = document.getElementById('captureCanvas');
-    const context = canvas.getContext('2d');
-    
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-    stopCamera();
-    
-    // Hide video, show snapshot preview
-    video.style.display = 'none';
-    const previewImg = document.getElementById('snapshotPreview');
-    previewImg.src = dataUrl;
-    previewImg.style.display = 'block';
-    
-    // Process captured image
-    processScan({ camera_data: dataUrl });
-}
+        if (btnBrowse && fileInput) {
+            btnBrowse.addEventListener('click', (e) => {
+                e.stopPropagation();
+                fileInput.click();
+            });
 
-function handleFileUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    
-    const previewImg = document.getElementById('snapshotPreview');
-    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
-    
-    previewImg.src = URL.createObjectURL(file);
-    previewImg.style.display = 'block';
-    cameraPlaceholder.style.display = 'none';
-    
-    const formData = new FormData();
-    formData.append('image', file);
-    processScan(formData, true);
-}
-
-async function processScan(payload, isFormData = false) {
-    const loadingEl = document.getElementById('scanLoading');
-    const resultSection = document.getElementById('verificationSection');
-    
-    loadingEl.style.display = 'block';
-    resultSection.style.display = 'none';
-    
-    try {
-        let options = { method: 'POST' };
-        if (isFormData) {
-            options.body = payload;
-        } else {
-            const formData = new FormData();
-            formData.append('camera_data', payload.camera_data);
-            options.body = formData;
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleSelectedFile(e.target.files[0]);
+                    fileInput.value = ''; // Allow re-selecting identical file
+                }
+            });
         }
-        
-        const res = await fetch('/scanner/process', { ...options });
-        const data = await res.json();
-        
-        loadingEl.style.display = 'none';
-        
-        if (data.success && data.extracted_data) {
-            const conf = data.confidence || 75;
-            updateConfidenceDisplay(conf);
-            populateVerificationForm(data.extracted_data, data.image_path);
-            resultSection.style.display = 'block';
-            resultSection.scrollIntoView({ behavior: 'smooth' });
-        } else {
-            alert('OCR extraction could not detect medicine details. Please enter details manually.');
-            resultSection.style.display = 'block';
-        }
-    } catch (err) {
-        loadingEl.style.display = 'none';
-        console.error('Scan error:', err);
-        alert('An error occurred during scanning. You can verify and complete the details manually.');
-        resultSection.style.display = 'block';
     }
-}
 
-function updateConfidenceDisplay(score) {
-    const scoreEl = document.getElementById('confidenceScoreDisplay');
-    const barEl = document.getElementById('confidenceProgressBar');
-    if (scoreEl && barEl) {
-        scoreEl.innerText = `${score}%`;
-        barEl.style.width = `${score}%`;
-        barEl.className = `progress-bar ${score >= 80 ? 'bg-success' : score >= 50 ? 'bg-primary' : 'bg-warning'}`;
-    }
-}
+    /* ==========================================================================
+       3. Clipboard Paste Controller (Ctrl+V)
+       ========================================================================== */
+    function initClipboardPaste() {
+        window.addEventListener('paste', (e) => {
+            if (!e.clipboardData || !e.clipboardData.items) return;
 
-// Check for live client-side BarcodeDetector
-async function scanBarcodeFromCanvas(canvas) {
-    if ('BarcodeDetector' in window) {
-        try {
-            const detector = new BarcodeDetector({ formats: ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'data_matrix', 'code_128'] });
-            const barcodes = await detector.detect(canvas);
-            if (barcodes && barcodes.length > 0) {
-                const rawValue = barcodes[0].rawValue;
-                console.log('Barcode detected client-side:', rawValue);
-                // Send to backend barcode parser
-                const res = await fetch('/scanner/barcode', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ barcode: rawValue })
-                });
-                const result = await res.json();
-                if (result.success && result.extracted_data) {
-                    populateVerificationForm(result.extracted_data);
-                    updateConfidenceDisplay(result.confidence || 85);
-                    const resultSection = document.getElementById('verificationSection');
-                    if (resultSection) resultSection.style.display = 'block';
+            const items = e.clipboardData.items;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    if (blob) {
+                        const filename = `clipboard_${Date.now()}.png`;
+                        const file = new File([blob], filename, { type: blob.type });
+                        handleSelectedFile(file);
+
+                        // Trigger Toast feedback
+                        const toastEl = document.getElementById('pasteToast');
+                        if (toastEl && window.bootstrap) {
+                            const toast = new bootstrap.Toast(toastEl, { delay: 3500 });
+                            toast.show();
+                        }
+                        break;
+                    }
                 }
             }
-        } catch (e) {
-            console.warn('BarcodeDetector error:', e);
+        });
+
+        const btnPaste = document.getElementById('btnPasteClipboard');
+        if (btnPaste) {
+            btnPaste.addEventListener('click', async () => {
+                try {
+                    if (navigator.clipboard && navigator.clipboard.read) {
+                        const clipboardItems = await navigator.clipboard.read();
+                        let found = false;
+                        for (const item of clipboardItems) {
+                            for (const type of item.types) {
+                                if (type.startsWith('image/')) {
+                                    const blob = await item.getType(type);
+                                    const file = new File([blob], `pasted_${Date.now()}.png`, { type });
+                                    handleSelectedFile(file);
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (found) break;
+                        }
+                        if (!found) {
+                            alert('No image found in clipboard. You can also copy an image and press Ctrl+V directly.');
+                        }
+                    } else {
+                        alert('Press Ctrl + V (or Cmd + V) anywhere to paste your copied medicine image.');
+                    }
+                } catch (err) {
+                    alert('Clipboard access prompt dismissed or unsupported. Press Ctrl + V directly on this page to paste your image.');
+                }
+            });
         }
     }
-}
 
-function populateVerificationForm(data, imagePath) {
-    if (data.name) document.getElementById('medName').value = data.name;
-    if (data.generic_name) document.getElementById('medGeneric').value = data.generic_name;
-    if (data.brand_name && document.getElementById('medBrand')) document.getElementById('medBrand').value = data.brand_name;
-    if (data.manufacturer && document.getElementById('medManufacturer')) document.getElementById('medManufacturer').value = data.manufacturer;
-    if (data.dosage) document.getElementById('medDosage').value = data.dosage;
-    if (data.category) document.getElementById('medCategory').value = data.category;
-    if (data.form) document.getElementById('medForm').value = data.form;
-    if (data.batch_number) document.getElementById('medBatch').value = data.batch_number;
-    if (data.manufacturing_date) document.getElementById('medMfgDate').value = data.manufacturing_date;
-    if (data.expiry_date) document.getElementById('medExpDate').value = data.expiry_date;
-    if (data.storage_condition) document.getElementById('medStorage').value = data.storage_condition;
-    if (data.quantity) document.getElementById('medQty').value = data.quantity;
-    if (imagePath && document.getElementById('medImagePath')) document.getElementById('medImagePath').value = imagePath;
-}
+    /* ==========================================================================
+       4. Camera Viewport Controller
+       ========================================================================== */
+    function initCamera() {
+        const btnTrigger = document.getElementById('btnTriggerCamera');
+        const modalEl = document.getElementById('cameraModal');
+        const btnSnap = document.getElementById('btnSnapPhoto');
+        const btnSwitch = document.getElementById('btnSwitchCamera');
+
+        if (!modalEl) return;
+
+        if (window.bootstrap) {
+            cameraModalInstance = new bootstrap.Modal(modalEl);
+        }
+
+        if (btnTrigger) {
+            btnTrigger.addEventListener('click', () => {
+                startCameraStream();
+                cameraModalInstance?.show();
+            });
+        }
+
+        if (btnSnap) {
+            btnSnap.addEventListener('click', () => {
+                capturePhotoFromCamera();
+            });
+        }
+
+        if (btnSwitch) {
+            btnSwitch.addEventListener('click', () => {
+                currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+                stopCameraStream();
+                startCameraStream();
+            });
+        }
+
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            stopCameraStream();
+        });
+    }
+
+    async function startCameraStream() {
+        const video = document.getElementById('modalVideo');
+        if (!video) return;
+
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: currentFacingMode,
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
+            });
+            video.srcObject = cameraStream;
+            await video.play();
+        } catch (err) {
+            console.error('Camera access error:', err);
+            alert('Device camera could not be accessed. Please verify camera permissions or upload an image file.');
+            cameraModalInstance?.hide();
+        }
+    }
+
+    window.stopCameraStream = function () {
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(track => track.stop());
+            cameraStream = null;
+        }
+    };
+
+    function capturePhotoFromCamera() {
+        const video = document.getElementById('modalVideo');
+        const canvas = document.getElementById('modalCanvas');
+        if (!video || !canvas) return;
+
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob((blob) => {
+            if (blob) {
+                const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                window.stopCameraStream();
+                cameraModalInstance?.hide();
+                handleSelectedFile(file);
+            }
+        }, 'image/jpeg', 0.92);
+    }
+
+    /* ==========================================================================
+       5. File Handler, Quality Assistant & Preview Controller
+       ========================================================================== */
+    function handleSelectedFile(file) {
+        if (!file) return;
+
+        // 1. Client-Side Format Validation
+        const validMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!validMimes.includes(file.type)) {
+            showScanError(`Unsupported file format '${file.type || 'unknown'}'. Please upload JPG, PNG, or WEBP.`);
+            return;
+        }
+
+        // 2. Client-Side File Size Validation (Max 10 MB)
+        const maxBytes = 10 * 1024 * 1024;
+        if (file.size > maxBytes) {
+            showScanError(`File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 10 MB limit.`);
+            return;
+        }
+
+        hideScanError();
+        currentFile = file;
+
+        // Cleanup old object URL to prevent memory leaks
+        if (currentObjectUrl) {
+            URL.revokeObjectURL(currentObjectUrl);
+        }
+        currentObjectUrl = URL.createObjectURL(file);
+
+        // Load image to verify dimensions & quality
+        const img = new Image();
+        img.onload = () => {
+            // Check minimum dimensions (300 x 300)
+            if (img.naturalWidth < 300 || img.naturalHeight < 300) {
+                showScanError(`Image is too small (${img.naturalWidth}×${img.naturalHeight} px). Minimum required resolution is 300×300 px.`);
+                resetToIdleState();
+                return;
+            }
+
+            // Quality Assistant check (sample brightness)
+            assessClientImageQuality(img);
+
+            // Update Preview Elements
+            const previewImg = document.getElementById('imagePreviewElement');
+            const fileNameEl = document.getElementById('previewFileName');
+            const fileSizeEl = document.getElementById('previewFileSize');
+
+            if (previewImg) previewImg.src = currentObjectUrl;
+            if (fileNameEl) fileNameEl.textContent = file.name || 'packaging_photo.jpg';
+            if (fileSizeEl) fileSizeEl.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB • ${img.naturalWidth}×${img.naturalHeight} px`;
+
+            // Transition UI State to IMAGE_SELECTED
+            document.getElementById('dropZoneContainer')?.classList.add('d-none');
+            document.getElementById('imagePreviewContainer')?.classList.remove('d-none');
+        };
+
+        img.onerror = () => {
+            showScanError('⚠️ This image appears to be corrupted or invalid. Please select another image.');
+            resetToIdleState();
+        };
+
+        img.src = currentObjectUrl;
+    }
+
+    function assessClientImageQuality(img) {
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, 64, 64);
+            const data = ctx.getImageData(0, 0, 64, 64).data;
+
+            let totalLum = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                // Luminance formula: 0.299*R + 0.587*G + 0.114*B
+                totalLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            }
+            const avgLum = totalLum / (data.length / 4);
+
+            const warningBox = document.getElementById('qualityWarningBox');
+            const warningText = document.getElementById('qualityWarningText');
+
+            if (avgLum < 45) {
+                warningText.textContent = 'Lighting looks dim. A brighter capture will give the best text recognition accuracy.';
+                warningBox?.classList.remove('d-none');
+            } else if (avgLum > 235) {
+                warningText.textContent = 'Possible glare detected on packaging. Ensure text remains readable without reflections.';
+                warningBox?.classList.remove('d-none');
+            } else {
+                warningBox?.classList.add('d-none');
+            }
+        } catch (e) {
+            console.debug('Quality assessment skipped:', e);
+        }
+    }
+
+    function resetToIdleState() {
+        currentFile = null;
+        if (currentObjectUrl) {
+            URL.revokeObjectURL(currentObjectUrl);
+            currentObjectUrl = null;
+        }
+        document.getElementById('imagePreviewContainer')?.classList.add('d-none');
+        document.getElementById('dropZoneContainer')?.classList.remove('d-none');
+        document.getElementById('qualityWarningBox')?.classList.add('d-none');
+        hideScanningProgress();
+    }
+
+    /* ==========================================================================
+       6. Interactive Crop Tool Controller
+       ========================================================================== */
+    function initCropper() {
+        const btnOpen = document.getElementById('btnOpenCropper');
+        const modalEl = document.getElementById('cropperModal');
+        const btnApply = document.getElementById('btnApplyCrop');
+        const canvas = document.getElementById('cropCanvas');
+
+        if (!modalEl || !canvas) return;
+        if (window.bootstrap) cropperModalInstance = new bootstrap.Modal(modalEl);
+
+        if (btnOpen) {
+            btnOpen.addEventListener('click', () => {
+                if (!currentFile || !currentObjectUrl) return;
+                setupCropCanvas();
+                cropperModalInstance?.show();
+            });
+        }
+
+        if (btnApply) {
+            btnApply.addEventListener('click', () => {
+                applyCrop();
+            });
+        }
+
+        // Canvas mouse interactions for crop box
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            // Check if clicking inside crop box
+            if (mouseX >= cropRect.x && mouseX <= cropRect.x + cropRect.w &&
+                mouseY >= cropRect.y && mouseY <= cropRect.y + cropRect.h) {
+                isDraggingCrop = true;
+                startMousePos = { x: mouseX - cropRect.x, y: mouseY - cropRect.y };
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDraggingCrop) return;
+            const rect = canvas.getBoundingClientRect();
+            let newX = (e.clientX - rect.left) - startMousePos.x;
+            let newY = (e.clientY - rect.top) - startMousePos.y;
+
+            newX = Math.max(0, Math.min(newX, canvas.width - cropRect.w));
+            newY = Math.max(0, Math.min(newY, canvas.height - cropRect.h));
+
+            cropRect.x = newX;
+            cropRect.y = newY;
+            renderCropCanvas();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDraggingCrop = false;
+        });
+    }
+
+    function setupCropCanvas() {
+        const canvas = document.getElementById('cropCanvas');
+        const ctx = canvas.getContext('2d');
+        cropImage = new Image();
+        cropImage.onload = () => {
+            // Scale canvas to fit nicely inside modal max width 680
+            const maxW = 680;
+            const scale = Math.min(1, maxW / cropImage.width);
+            canvas.width = cropImage.width * scale;
+            canvas.height = cropImage.height * scale;
+
+            // Initial crop box covers central 75%
+            cropRect = {
+                x: canvas.width * 0.12,
+                y: canvas.height * 0.15,
+                w: canvas.width * 0.76,
+                h: canvas.height * 0.7
+            };
+
+            renderCropCanvas();
+        };
+        cropImage.src = currentObjectUrl;
+    }
+
+    function renderCropCanvas() {
+        const canvas = document.getElementById('cropCanvas');
+        if (!canvas || !cropImage) return;
+        const ctx = canvas.getContext('2d');
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(cropImage, 0, 0, canvas.width, canvas.height);
+
+        // Darken non-selected area
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, canvas.width, cropRect.y);
+        ctx.fillRect(0, cropRect.y + cropRect.h, canvas.width, canvas.height - (cropRect.y + cropRect.h));
+        ctx.fillRect(0, cropRect.y, cropRect.x, cropRect.h);
+        ctx.fillRect(cropRect.x + cropRect.w, cropRect.y, canvas.width - (cropRect.x + cropRect.w), cropRect.h);
+
+        // Draw crop outline
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+
+        // Draw corner handles
+        ctx.fillStyle = '#60a5fa';
+        const handleSize = 8;
+        [[cropRect.x, cropRect.y], [cropRect.x + cropRect.w, cropRect.y],
+         [cropRect.x, cropRect.y + cropRect.h], [cropRect.x + cropRect.w, cropRect.y + cropRect.h]]
+         .forEach(([hx, hy]) => {
+             ctx.fillRect(hx - handleSize / 2, hy - handleSize / 2, handleSize, handleSize);
+         });
+    }
+
+    function applyCrop() {
+        const canvas = document.getElementById('cropCanvas');
+        if (!canvas || !cropImage) return;
+
+        // Compute coordinate mapping to original natural image
+        const scaleX = cropImage.naturalWidth / canvas.width;
+        const scaleY = cropImage.naturalHeight / canvas.height;
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = cropRect.w * scaleX;
+        outCanvas.height = cropRect.h * scaleY;
+        const outCtx = outCanvas.getContext('2d');
+
+        outCtx.drawImage(
+            cropImage,
+            cropRect.x * scaleX, cropRect.y * scaleY, outCanvas.width, outCanvas.height,
+            0, 0, outCanvas.width, outCanvas.height
+        );
+
+        outCanvas.toBlob((blob) => {
+            if (blob) {
+                const croppedFile = new File([blob], `cropped_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                cropperModalInstance?.hide();
+                handleSelectedFile(croppedFile);
+            }
+        }, 'image/jpeg', 0.94);
+    }
+
+    /* ==========================================================================
+       7. Scanning Engine Controller (SCANNING -> VERIFYING)
+       ========================================================================== */
+    function initScanEngine() {
+        const btnScan = document.getElementById('btnExecuteScan');
+        const btnChange = document.getElementById('btnChangeImage');
+        const btnRemove = document.getElementById('btnRemoveImage');
+        const btnRetry = document.getElementById('btnErrorRetry');
+
+        if (btnChange) btnChange.addEventListener('click', resetToIdleState);
+        if (btnRemove) btnRemove.addEventListener('click', resetToIdleState);
+        if (btnRetry) btnRetry.addEventListener('click', () => {
+            hideScanError();
+            if (currentFile) executeScan();
+            else resetToIdleState();
+        });
+
+        if (btnScan) {
+            btnScan.addEventListener('click', () => {
+                executeScan();
+            });
+        }
+    }
+
+    async function executeScan() {
+        if (!currentFile) {
+            alert('Please select or drop an image first.');
+            return;
+        }
+
+        hideScanError();
+        showScanningProgress();
+
+        const formData = new FormData();
+        formData.append('image', currentFile);
+
+        // Attempt client-side BarcodeDetector in parallel if available
+        attemptClientBarcodeDetection();
+
+        try {
+            const res = await fetch('/scanner/process', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await res.json();
+            hideScanningProgress();
+
+            if (!res.ok || !data.success) {
+                showScanError(data.error || 'Failed to extract medicine information.');
+                return;
+            }
+
+            // Success: Populate verification form
+            populateVerificationForm(data);
+
+            // Reveal verification section smoothly
+            const verifSec = document.getElementById('verificationSection');
+            const placeholder = document.getElementById('initialVerificationPlaceholder');
+            if (verifSec) verifSec.classList.remove('d-none');
+            if (placeholder) placeholder.classList.add('d-none');
+            verifSec?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        } catch (err) {
+            hideScanningProgress();
+            console.error('Scan error:', err);
+            showScanError('Network or server connection failed. Please verify your connection and try again.');
+        }
+    }
+
+    async function attemptClientBarcodeDetection() {
+        if ('BarcodeDetector' in window && currentObjectUrl) {
+            try {
+                const img = new Image();
+                img.src = currentObjectUrl;
+                await img.decode();
+                const detector = new BarcodeDetector({ formats: ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'data_matrix', 'code_128'] });
+                const barcodes = await detector.detect(img);
+                if (barcodes && barcodes.length > 0) {
+                    const code = barcodes[0].rawValue;
+                    console.debug('[BarcodeDetector] Found barcode on package:', code);
+                    // Send to backend barcode parser
+                    fetch('/scanner/barcode', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ barcode: code })
+                    }).then(r => r.json()).then(res => {
+                        if (res.success && res.extracted_data) {
+                            if (res.extracted_data.batch_number) {
+                                const el = document.getElementById('medBatch');
+                                if (el && !el.value) el.value = res.extracted_data.batch_number;
+                            }
+                            if (res.extracted_data.expiry_date) {
+                                const el = document.getElementById('medExpDate');
+                                if (el && !el.value) el.value = res.extracted_data.expiry_date;
+                            }
+                        }
+                    }).catch(e => console.debug('Barcode parse error:', e));
+                }
+            } catch (e) {
+                console.debug('Client barcode detection skipped:', e);
+            }
+        }
+    }
+
+    function showScanningProgress() {
+        document.getElementById('scannerLaserBar')?.classList.remove('d-none');
+        document.getElementById('scanStatusContainer')?.classList.remove('d-none');
+        const btnScan = document.getElementById('btnExecuteScan');
+        if (btnScan) {
+            btnScan.disabled = true;
+            btnScan.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Scanning...';
+        }
+    }
+
+    function hideScanningProgress() {
+        document.getElementById('scannerLaserBar')?.classList.add('d-none');
+        document.getElementById('scanStatusContainer')?.classList.add('d-none');
+        const btnScan = document.getElementById('btnExecuteScan');
+        if (btnScan) {
+            btnScan.disabled = false;
+            btnScan.innerHTML = '<i class="fas fa-search me-1"></i> Scan Medicine';
+        }
+    }
+
+    function showScanError(msg) {
+        const errContainer = document.getElementById('scanErrorContainer');
+        const errMsg = document.getElementById('scanErrorMessage');
+        if (errMsg) errMsg.textContent = msg;
+        errContainer?.classList.remove('d-none');
+        errContainer?.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function hideScanError() {
+        document.getElementById('scanErrorContainer')?.classList.add('d-none');
+    }
+
+    /* ==========================================================================
+       8. Verification Form Controller & Medicine Passport Confirmation
+       ========================================================================== */
+    function initVerificationForm() {
+        const btnReset = document.getElementById('btnResetScan');
+        if (btnReset) {
+            btnReset.addEventListener('click', () => {
+                resetToIdleState();
+                document.getElementById('verificationSection')?.classList.add('d-none');
+                document.getElementById('initialVerificationPlaceholder')?.classList.remove('d-none');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+
+        const form = document.getElementById('verificationForm');
+        if (form) {
+            form.addEventListener('submit', () => {
+                const btnSubmit = document.getElementById('btnConfirmPassport');
+                if (btnSubmit) {
+                    btnSubmit.disabled = true;
+                    btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Generating Passport...';
+                }
+            });
+        }
+    }
+
+    function populateVerificationForm(res) {
+        const data = res.extracted_data || {};
+        const confidences = res.field_confidences || {};
+        const overallConf = res.confidence || 75;
+
+        // Overall Score Display
+        const scoreEl = document.getElementById('confidenceScoreDisplay');
+        const barEl = document.getElementById('confidenceProgressBar');
+        const ratingLabel = document.getElementById('confidenceRatingLabel');
+
+        if (scoreEl) scoreEl.textContent = `${overallConf}%`;
+        if (barEl) {
+            barEl.style.width = `${overallConf}%`;
+            barEl.className = `progress-bar ${overallConf >= 80 ? 'bg-success' : overallConf >= 60 ? 'bg-primary' : 'bg-warning'}`;
+        }
+        if (ratingLabel) {
+            ratingLabel.textContent = overallConf >= 80 ? 'High Confidence' : overallConf >= 60 ? 'Moderate Confidence — Please verify' : 'Low Confidence — Review needed';
+        }
+
+        // Populate Form Fields
+        setFieldValue('medName', data.name);
+        setFieldValue('medGeneric', data.generic_name);
+        setFieldValue('medBrand', data.brand_name);
+        setFieldValue('medManufacturer', data.manufacturer);
+        setFieldValue('medDosage', data.dosage);
+        setFieldValue('medCategory', (data.category || 'tablet').toLowerCase());
+        setFieldValue('medForm', data.form || 'Strip');
+        setFieldValue('medBatch', data.batch_number);
+        setFieldValue('medMfgDate', data.manufacturing_date);
+        setFieldValue('medExpDate', data.expiry_date);
+        setFieldValue('medStorage', data.storage_condition || 'Store in a cool, dry place away from direct sunlight');
+        setFieldValue('medQty', data.quantity || 10);
+
+        // Hidden linkage
+        setFieldValue('medImagePath', res.image_path);
+        setFieldValue('medScanId', res.scan_id);
+
+        // Per-Field Confidence Badges & Low Confidence Highlights
+        applyFieldConfidence('confBadgeName', 'medName', confidences.name);
+        applyFieldConfidence('confBadgeGeneric', 'medGeneric', confidences.generic_name);
+        applyFieldConfidence('confBadgeDosage', 'medDosage', confidences.dosage);
+        applyFieldConfidence('confBadgeCategory', 'medCategory', confidences.category);
+        applyFieldConfidence('confBadgeMfg', 'medManufacturer', confidences.manufacturer);
+        applyFieldConfidence('confBadgeBatch', 'medBatch', confidences.batch_number);
+        applyFieldConfidence('confBadgeExpiry', 'medExpDate', confidences.expiry_date);
+    }
+
+    function setFieldValue(id, val) {
+        const el = document.getElementById(id);
+        if (el && val !== undefined && val !== null) {
+            el.value = val;
+        }
+    }
+
+    function applyFieldConfidence(badgeId, inputId, score) {
+        const badge = document.getElementById(badgeId);
+        const input = document.getElementById(inputId);
+        if (!badge || score === undefined) return;
+
+        badge.textContent = `${score}%`;
+        if (score >= 80) {
+            badge.className = 'badge bg-success-subtle text-success rounded-pill field-conf-badge';
+            input?.classList.remove('field-low-confidence');
+        } else if (score >= 60) {
+            badge.className = 'badge bg-primary-subtle text-primary rounded-pill field-conf-badge';
+            input?.classList.remove('field-low-confidence');
+        } else {
+            badge.className = 'badge bg-warning-subtle text-warning rounded-pill field-conf-badge';
+            input?.classList.add('field-low-confidence');
+        }
+    }
+
+})();

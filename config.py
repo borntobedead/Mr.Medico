@@ -40,7 +40,8 @@ class Config:
     
     # Upload settings
     UPLOAD_FOLDER = str(UPLOAD_DIR)
-    MAX_CONTENT_LENGTH = 8 * 1024 * 1024  # 8 MB max file upload
+    MAX_CONTENT_LENGTH = int(os.environ.get('MAX_CONTENT_LENGTH', 10 * 1024 * 1024))  # 10 MB max file upload
+    SCANNER_MIN_DIMENSION = int(os.environ.get('SCANNER_MIN_DIMENSION', 300))  # 300px min width/height
     ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
     
     # AI & OCR API configuration

@@ -148,7 +148,6 @@ def process_scan():
         google_vision_key=gv_key,
         gemini_api_key=gemini_key,
         barcode_hint=barcode_hint,
-        filename_hint=original_name,
         debug_mode=debug_mode
     )
 
@@ -240,11 +239,32 @@ def confirm_scan():
     """
     data = request.form if request.form else (request.get_json(silent=True) or {})
     
+    from services.medicine_field_validator import MedicineFieldValidator
+
     name = (data.get('name') or '').strip()
     exp_date_str = (data.get('expiry_date') or '').strip()
     
     if not name or not exp_date_str:
         return jsonify({'success': False, 'error': 'Medicine Name and Expiry Date are required.'}), 400
+
+    # Reject technical identifiers, filenames, and timestamps as medicine names
+    if MedicineFieldValidator.is_technical_identifier(name):
+        return jsonify({
+            'success': False,
+            'error': f"'{name}' is an uploaded filename or technical identifier, not a valid medicine name. Please enter the actual medicine name."
+        }), 400
+
+    valid_name = MedicineFieldValidator.validate_medicine_name(name)
+    if not valid_name:
+        return jsonify({
+            'success': False,
+            'error': 'Please enter a valid medicine name.'
+        }), 400
+
+    valid_brand = MedicineFieldValidator.validate_brand_name(data.get('brand') or data.get('brand_name'))
+    valid_generic = MedicineFieldValidator.validate_generic_name(data.get('generic_name'))
+    valid_batch = MedicineFieldValidator.validate_batch_number(data.get('batch_number'))
+    valid_mfg = MedicineFieldValidator.validate_manufacturer(data.get('manufacturer'))
 
     try:
         expiry_date = datetime.strptime(exp_date_str, '%Y-%m-%d').date()
@@ -272,16 +292,16 @@ def confirm_scan():
     medicine = Medicine(
         user_id=current_user.id,
         family_member_id=fam_id,
-        name=name,
-        generic_name=(data.get('generic_name') or '').strip(),
-        brand_name=(data.get('brand_name') or '').strip(),
-        manufacturer=(data.get('manufacturer') or '').strip(),
+        name=valid_name,
+        generic_name=valid_generic or '',
+        brand_name=valid_brand or '',
+        manufacturer=valid_mfg or '',
         category=(data.get('category') or 'tablet').strip().lower(),
         dosage=(data.get('dosage') or '').strip(),
         form=(data.get('form') or 'Strip').strip(),
         quantity=qty,
         minimum_stock=min_stock,
-        batch_number=(data.get('batch_number') or '').strip(),
+        batch_number=valid_batch or '',
         manufacturing_date=mfg_date,
         expiry_date=expiry_date,
         storage_condition=(data.get('storage_condition') or 'Store in a cool, dry place').strip(),

@@ -719,10 +719,52 @@
     /* ==========================================================================
        8. Verification Form Controller & Medicine Passport Confirmation
        ========================================================================== */
+    function isTechnicalIdentifier(str) {
+        if (!str || typeof str !== 'string') return true;
+        const s = str.trim().toLowerCase();
+        if (s.length < 2) return true;
+
+        const whitelist = ['dolo 650', 'crocin 500', 'crocin 650', 'vitamin b12', 'vitamin d3', 'augmentin 625', 'calpol 250', 'calpol 500', 'telma 40', 'pan 40'];
+        if (whitelist.some(w => s.includes(w))) return false;
+
+        const placeholders = ['unknown', 'not found', 'not available', 'unavailable', 'scanned medicine', 'packaging_photo', 'photo', 'image', 'picture', 'file', 'null', 'none'];
+        if (placeholders.includes(s)) return true;
+
+        if (/\.(png|jpe?g|webp|gif|bmp|pdf)$/i.test(s)) return true;
+        if (/^(pasted?|clipboard)[_\-\s]?\d+/i.test(s)) return true;
+        if (/^(img|dsc|dscn|pxl|wp|vid|screenshot|screen_shot|photo)[_\-\s]?\d+/i.test(s)) return true;
+        if (/^(blob|upload|file|image|temp|api_scan|scan)[_\-\s]?[a-f0-9]+/i.test(s)) return true;
+        if (/^\d{10,16}$/.test(s)) return true;
+        if (/\b\d{10,16}\b/.test(s) && (s.includes('paste') || s.includes('img') || s.includes('dsc'))) return true;
+
+        return false;
+    }
+
     function initVerificationForm() {
         const btnReset = document.getElementById('btnResetScan');
         if (btnReset) {
             btnReset.addEventListener('click', () => {
+                resetToIdleState();
+                document.getElementById('verificationSection')?.classList.add('d-none');
+                document.getElementById('initialVerificationPlaceholder')?.classList.remove('d-none');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+
+        const btnFocusMed = document.getElementById('btnFocusMedName');
+        if (btnFocusMed) {
+            btnFocusMed.addEventListener('click', () => {
+                const medInput = document.getElementById('medName');
+                if (medInput) {
+                    medInput.focus();
+                    medInput.select();
+                }
+            });
+        }
+
+        const btnRescanAlert = document.getElementById('btnRescanFromAlert');
+        if (btnRescanAlert) {
+            btnRescanAlert.addEventListener('click', () => {
                 resetToIdleState();
                 document.getElementById('verificationSection')?.classList.add('d-none');
                 document.getElementById('initialVerificationPlaceholder')?.classList.remove('d-none');
@@ -745,7 +787,7 @@
     function populateVerificationForm(res) {
         const data = res.extracted_data || {};
         const confidences = res.field_confidences || {};
-        const overallConf = res.confidence || 75;
+        const overallConf = res.confidence || 0;
 
         // Overall Score Display
         const scoreEl = document.getElementById('confidenceScoreDisplay');
@@ -761,20 +803,28 @@
             ratingLabel.textContent = overallConf >= 80 ? 'High Confidence' : overallConf >= 60 ? 'Moderate Confidence — Please verify' : 'Low Confidence — Review needed';
         }
 
-        // Populate Form Fields
-        setFieldValue('medName', data.name);
-        setFieldValue('medGeneric', data.generic_name);
-        setFieldValue('medBrand', data.brand_name);
-        setFieldValue('medManufacturer', data.manufacturer);
-        setFieldValue('medMarketedBy', data.marketed_by);
-        setFieldValue('medDosage', data.dosage);
-        setFieldValue('medCategory', (data.category || 'tablet').toLowerCase());
-        setFieldValue('medForm', data.form || 'Strip');
-        setFieldValue('medBatch', data.batch_number);
-        setFieldValue('medMfgDate', data.manufacturing_date);
-        setFieldValue('medExpDate', data.expiry_date);
-        setFieldValue('medMrp', data.mrp);
-        setFieldValue('medPackSize', data.pack_size);
+        // Validate medical fields against filename leakage and technical identifiers
+        const rawName = data.name || data.medicine_name;
+        const validName = isTechnicalIdentifier(rawName) ? null : rawName;
+        const rawBrand = data.brand_name;
+        const validBrand = isTechnicalIdentifier(rawBrand) ? null : rawBrand;
+        const rawGeneric = data.generic_name;
+        const validGeneric = isTechnicalIdentifier(rawGeneric) ? null : rawGeneric;
+
+        // Populate Form Fields - Never fall back to uploaded filename or technical ID
+        setFieldValue('medName', validName || '');
+        setFieldValue('medGeneric', validGeneric || '');
+        setFieldValue('medBrand', validBrand || '');
+        setFieldValue('medManufacturer', isTechnicalIdentifier(data.manufacturer) ? '' : (data.manufacturer || ''));
+        setFieldValue('medMarketedBy', isTechnicalIdentifier(data.marketed_by) ? '' : (data.marketed_by || ''));
+        setFieldValue('medDosage', isTechnicalIdentifier(data.dosage) ? '' : (data.dosage || ''));
+        setFieldValue('medCategory', (data.category && !isTechnicalIdentifier(data.category)) ? data.category.toLowerCase() : '');
+        setFieldValue('medForm', (data.form && !isTechnicalIdentifier(data.form)) ? data.form : '');
+        setFieldValue('medBatch', isTechnicalIdentifier(data.batch_number) ? '' : (data.batch_number || ''));
+        setFieldValue('medMfgDate', data.manufacturing_date || '');
+        setFieldValue('medExpDate', data.expiry_date || '');
+        setFieldValue('medMrp', data.mrp || '');
+        setFieldValue('medPackSize', data.pack_size || '');
         
         let compText = '';
         if (typeof data.composition === 'string') {
@@ -784,16 +834,39 @@
         }
         setFieldValue('medComposition', compText);
 
-        setFieldValue('medStorage', data.storage_condition || 'Store in a cool, dry place away from direct sunlight');
-        setFieldValue('medQty', data.quantity || 10);
+        setFieldValue('medStorage', data.storage_condition || '');
+        setFieldValue('medQty', data.quantity || '');
+
+        // Unreadable / Missing Medicine Name Alert (Section 24 requirement)
+        const nameAlert = document.getElementById('nameUnreadableAlert');
+        const medNameInput = document.getElementById('medName');
+        if (!validName) {
+            if (nameAlert) nameAlert.classList.remove('d-none');
+            if (medNameInput) {
+                medNameInput.placeholder = 'Not reliably detected — Please enter manually';
+                medNameInput.classList.add('is-invalid');
+            }
+        } else {
+            if (nameAlert) nameAlert.classList.add('d-none');
+            if (medNameInput) {
+                medNameInput.placeholder = 'e.g. Dolo 650';
+                medNameInput.classList.remove('is-invalid');
+            }
+        }
+
+        const medBrandInput = document.getElementById('medBrand');
+        if (medBrandInput) {
+            medBrandInput.placeholder = validBrand ? 'e.g. Dolo' : 'Not reliably detected (optional)';
+        }
 
         // Hidden linkage
         setFieldValue('medImagePath', res.image_path);
         setFieldValue('medScanId', res.scan_id);
 
         // Per-Field Confidence Badges & Low Confidence Highlights
-        applyFieldConfidence('confBadgeName', 'medName', confidences.name || confidences.medicine_name);
-        applyFieldConfidence('confBadgeGeneric', 'medGeneric', confidences.generic_name);
+        applyFieldConfidence('confBadgeName', 'medName', validName ? (confidences.name || confidences.medicine_name) : 0);
+        applyFieldConfidence('confBadgeBrand', 'medBrand', validBrand ? confidences.brand_name : 0);
+        applyFieldConfidence('confBadgeGeneric', 'medGeneric', validGeneric ? confidences.generic_name : 0);
         applyFieldConfidence('confBadgeDosage', 'medDosage', confidences.dosage || confidences.strength);
         applyFieldConfidence('confBadgeCategory', 'medCategory', confidences.category);
         applyFieldConfidence('confBadgeMfg', 'medManufacturer', confidences.manufacturer);

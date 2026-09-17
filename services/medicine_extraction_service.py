@@ -254,13 +254,14 @@ class MedicineExtractionService:
             )
             result.active_ingredients = [{'name': detected_generic}]
 
-        # Find distinct brand name candidates (not false positives, not pure generics, not dates/mrp/batch/mfg)
+        # Find distinct brand name candidates (not false positives, not pure generics, not dates/mrp/batch/mfg, not technical IDs)
+        from services.medicine_field_validator import MedicineFieldValidator
         brand_candidates = []
         for line in lines[:8]:
             text_clean = line.text.strip()
             if len(text_clean) < 3:
                 continue
-            if PharmaDictionary.is_false_positive_name(text_clean):
+            if PharmaDictionary.is_false_positive_name(text_clean) or MedicineFieldValidator.is_technical_identifier(text_clean):
                 continue
             cat = PharmaDictionary.classify_text(text_clean)
             if cat in ('EXPIRY_DATE', 'MANUFACTURING_DATE', 'BATCH_NUMBER', 'MRP', 'WARNING', 'STORAGE', 'PRESCRIPTION'):
@@ -280,7 +281,7 @@ class MedicineExtractionService:
             # Strip pharmacopoeia
             brand_clean = re.sub(r'\b(?:IP|USP|BP)\b', '', brand_clean, flags=re.IGNORECASE).strip()
 
-            if brand_clean and not PharmaDictionary.is_false_positive_name(brand_clean):
+            if brand_clean and not PharmaDictionary.is_false_positive_name(brand_clean) and not MedicineFieldValidator.is_technical_identifier(brand_clean):
                 if not (detected_generic and brand_clean.lower() == detected_generic.lower()):
                     prominence = (line.bounding_box.height * 2.5) - line.bounding_box.y
                     brand_candidates.append((prominence, brand_clean, line))
@@ -323,11 +324,11 @@ class MedicineExtractionService:
                 semantic_category='MEDICINE_NAME'
             )
         else:
-            # Fallback prominent candidate after rejecting false positives
+            # Fallback prominent candidate after rejecting false positives and technical identifiers
             fallback_candidates = []
             for line in lines[:6]:
                 text_clean = line.text.strip()
-                if len(text_clean) < 3 or PharmaDictionary.is_false_positive_name(text_clean):
+                if len(text_clean) < 3 or PharmaDictionary.is_false_positive_name(text_clean) or MedicineFieldValidator.is_technical_identifier(text_clean):
                     continue
                 cat = PharmaDictionary.classify_text(text_clean)
                 if cat in ('EXPIRY_DATE', 'MANUFACTURING_DATE', 'BATCH_NUMBER', 'MRP', 'WARNING', 'STORAGE'):
@@ -338,16 +339,18 @@ class MedicineExtractionService:
                 fallback_candidates.sort(key=lambda x: x[0], reverse=True)
                 best_line = fallback_candidates[0][1]
                 clean_name = PharmaDictionary.STRENGTH_PATTERN.sub('', best_line.text).strip()
-                result.medicine_name = FieldEvidence(
-                    field_name='medicine_name',
-                    value=clean_name or best_line.text.strip(),
-                    raw_text=best_line.text,
-                    source='ocr+rules',
-                    bounding_box=best_line.bounding_box,
-                    confidence=0.75,
-                    status='MEDIUM',
-                    semantic_category='MEDICINE_NAME'
-                )
+                valid_med = MedicineFieldValidator.validate_medicine_name(clean_name or best_line.text.strip())
+                if valid_med:
+                    result.medicine_name = FieldEvidence(
+                        field_name='medicine_name',
+                        value=valid_med,
+                        raw_text=best_line.text,
+                        source='ocr+rules',
+                        bounding_box=best_line.bounding_box,
+                        confidence=0.75,
+                        status='MEDIUM',
+                        semantic_category='MEDICINE_NAME'
+                    )
 
         # 8. Reconcile with Barcode Data if provided
         if barcode_data:
@@ -407,6 +410,7 @@ RULES:
 4. Distinguish brand name (e.g. Dolo 650) from generic salt (e.g. Paracetamol).
 5. Distinguish strength (e.g. 650 mg) from pack size (e.g. 10 tablets) and MRP.
 6. Normalize manufacturing_date and expiry_date to YYYY-MM-DD format if readable, else null.
+7. CRITICAL SECURITY INSTRUCTION: UPLOADED FILE NAME ≠ MEDICINE INFORMATION. Never use filenames, file IDs, upload IDs, UUIDs, timestamps, or technical metadata (such as pasted_..., IMG_..., DSC_..., Screenshot_..., blob_..., etc.) as a medicine name, brand name, generic name, manufacturer, batch number, or any other medical field. If no medicine name is visibly printed on the packaging, return null.
 
 Required JSON Schema:
 {{
@@ -465,6 +469,13 @@ Return ONLY the raw JSON object without markdown fences or additional commentary
             g_val = gemini.get(gemini_key)
             if isinstance(g_val, str):
                 g_val = g_val.strip() or None
+
+            # Rejection of technical identifiers / filenames across medical fields
+            if name in ('medicine_name', 'brand_name', 'generic_name', 'manufacturer', 'marketed_by', 'batch_number'):
+                if rule_ev and MedicineFieldValidator.is_technical_identifier(str(rule_ev.value)):
+                    rule_ev = None
+                if g_val and MedicineFieldValidator.is_technical_identifier(str(g_val)):
+                    g_val = None
 
             # Agreement boost
             if rule_ev and rule_ev.value and g_val:
@@ -536,24 +547,31 @@ Return ONLY the raw JSON object without markdown fences or additional commentary
         if gemini.get('composition'):
             result.composition = gemini['composition']
 
-        # Enforce zero-hallucination brand policy:
-        # Never allow brand_name to equal generic_name or be a generic salt or false positive
+        # Enforce zero-hallucination brand policy and technical identifier rejection:
         if result.brand_name and result.brand_name.value:
             b_val = str(result.brand_name.value).strip()
             g_val = str(result.generic_name.value).strip() if (result.generic_name and result.generic_name.value) else ""
-            if b_val.lower() == g_val.lower() or b_val in PharmaDictionary.COMMON_GENERICS or PharmaDictionary.is_false_positive_name(b_val):
+            if (b_val.lower() == g_val.lower() or 
+                b_val in PharmaDictionary.COMMON_GENERICS or 
+                PharmaDictionary.is_false_positive_name(b_val) or
+                MedicineFieldValidator.is_technical_identifier(b_val)):
                 result.brand_name = None
 
+        if result.medicine_name and result.medicine_name.value:
+            if MedicineFieldValidator.is_technical_identifier(str(result.medicine_name.value)):
+                result.medicine_name = None
+
         if (not result.medicine_name or not result.medicine_name.value) and result.generic_name and result.generic_name.value:
-            result.medicine_name = FieldEvidence(
-                field_name='medicine_name',
-                value=result.generic_name.value,
-                raw_text=result.generic_name.raw_text,
-                source=result.generic_name.source,
-                bounding_box=result.generic_name.bounding_box,
-                confidence=result.generic_name.confidence,
-                status=result.generic_name.status,
-                semantic_category='MEDICINE_NAME'
-            )
+            if not MedicineFieldValidator.is_technical_identifier(str(result.generic_name.value)):
+                result.medicine_name = FieldEvidence(
+                    field_name='medicine_name',
+                    value=result.generic_name.value,
+                    raw_text=result.generic_name.raw_text,
+                    source=result.generic_name.source,
+                    bounding_box=result.generic_name.bounding_box,
+                    confidence=result.generic_name.confidence,
+                    status=result.generic_name.status,
+                    semantic_category='MEDICINE_NAME'
+                )
 
         return result

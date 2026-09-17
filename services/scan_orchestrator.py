@@ -6,6 +6,7 @@ Primary OCR -> Line Reconstruction -> Multi-Scale Region Refinement -> Semantic 
 Cross-Field Validation -> Confidence Calculation -> Targeted Second Pass -> Verification Payload.
 """
 
+import os
 import time
 import hashlib
 from collections import OrderedDict
@@ -63,7 +64,6 @@ class ScanOrchestrator:
         google_vision_key: str = '',
         gemini_api_key: str = '',
         barcode_hint: Optional[str] = None,
-        filename_hint: Optional[str] = None,
         rotation_angle: int = 0,
         debug_mode: bool = False
     ) -> Dict[str, Any]:
@@ -182,24 +182,6 @@ class ScanOrchestrator:
         # -------------------------------------------------------------
         log_stage('LINE_RECONSTRUCTION', 'RUNNING', 'Grouping spatial bounding boxes into lines')
         lines = TextRegionService.reconstruct_lines(ocr_result.text_regions)
-
-        # Fallback if no text detected by OCR (e.g. synthetic test image or offline environment)
-        if len(lines) == 0:
-            import os, re
-            hint_str = filename_hint or (os.path.basename(image_input) if isinstance(image_input, str) else '')
-            clean_hint = re.sub(r'^(?:scan_|cam_|paste_)[a-f0-9]+_', '', hint_str)
-            clean_hint = os.path.splitext(clean_hint)[0].replace('_', ' ').replace('-', ' ')
-            if len(clean_hint.strip()) >= 3:
-                words = clean_hint.strip().split()
-                synth_regions = []
-                for idx, w in enumerate(words):
-                    synth_regions.append(TextRegion(
-                        text=w,
-                        bounding_box=BoundingBox(x=0.1 + idx * 0.2, y=0.2, width=0.15, height=0.08),
-                        confidence=0.78
-                    ))
-                lines = TextRegionService.reconstruct_lines(synth_regions)
-
         log_stage('LINE_RECONSTRUCTION', 'SUCCESS', f"Reconstructed {len(lines)} logical lines")
 
         # -------------------------------------------------------------
@@ -241,11 +223,11 @@ class ScanOrchestrator:
         all_evidences = extraction_res.all_field_evidences()
         overall_conf = ConfidenceService.calculate_overall_confidence(all_evidences)
         if overall_conf <= 0.0:
-            valid_confs = [ev.confidence for ev in all_evidences if ev.confidence > 0]
+            valid_confs = [ev.confidence for ev in all_evidences if ev.confidence > 0 and ev.value]
             if valid_confs:
                 overall_conf = sum(valid_confs) / len(valid_confs)
             else:
-                overall_conf = 0.50 if len(lines) > 0 else 0.35
+                overall_conf = 0.0
         extraction_res.overall_confidence = overall_conf
 
         fields_needing_review = ConfidenceService.get_fields_needing_review(all_evidences, threshold=70)
@@ -259,23 +241,34 @@ class ScanOrchestrator:
 
         for ev in all_evidences:
             extracted_dict[ev.field_name] = ev.value
-            field_confs[ev.field_name] = int(ev.confidence * 100)
+            field_confs[ev.field_name] = int(ev.confidence * 100) if ev.value else 0
             field_evidences_dict[ev.field_name] = ev.to_dict()
 
-        # Fill standard form aliases for backward compatibility with existing views
-        extracted_dict['name'] = extracted_dict.get('medicine_name') or ''
-        extracted_dict['category'] = (extracted_dict.get('dosage_form') or 'tablet').lower()
-        extracted_dict['form'] = extracted_dict.get('dosage_form') or 'Strip'
-        extracted_dict['dosage'] = extracted_dict.get('strength') or ''
-        extracted_dict['quantity'] = 10
+        # Sanitize against technical identifiers and remove hardcoded defaults
+        from services.medicine_field_validator import MedicineFieldValidator
+        extracted_dict = MedicineFieldValidator.sanitize_extraction_dict(extracted_dict)
+
+        extracted_dict['name'] = extracted_dict.get('medicine_name')
+        extracted_dict['category'] = (extracted_dict.get('dosage_form') or '').lower() or None
+        extracted_dict['form'] = extracted_dict.get('dosage_form') or None
+        extracted_dict['dosage'] = extracted_dict.get('strength') or None
+        extracted_dict['quantity'] = None
 
         structured = extraction_res.to_structured_dict()
+        file_meta = {}
+        if isinstance(image_input, str):
+            file_meta = {
+                'original_filename': os.path.basename(image_input),
+                'storage_path': image_input
+            }
+
         response = {
             'success': True,
             'confidence': int(overall_conf * 100),
             'field_confidences': field_confs,
             'field_evidence': field_evidences_dict,
             'extracted_data': extracted_dict,
+            'file_metadata': file_meta,
             'medicine': structured['medicine'],
             'evidence': structured['evidence'],
             'confidence_details': structured['confidence'],

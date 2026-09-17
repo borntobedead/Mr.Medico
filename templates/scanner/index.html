@@ -281,6 +281,23 @@
                 <div class="tab-pane fade show active" id="panelAContent" role="tabpanel">
                     <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
 
+                    <!-- Missing / Unreadable Medicine Name Alert (Section 24 requirement) -->
+                    <div id="nameUnreadableAlert" class="alert alert-warning border-warning d-flex align-items-start rounded-3 mb-3 d-none" role="alert">
+                        <i class="fas fa-exclamation-triangle fa-2x me-3 text-warning mt-1"></i>
+                        <div class="small">
+                            <strong>⚠️ Medicine Name Not Reliably Detected:</strong>
+                            <div class="text-muted mt-1">The medicine name was not clearly readable on the packaging. Please verify the physical box or blister strip and type the name manually below.</div>
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnFocusMedName">
+                                    <i class="fas fa-edit me-1"></i> Enter Manually
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnRescanFromAlert">
+                                    <i class="fas fa-redo me-1"></i> Scan Again
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- The Verification Form -->
                     <form id="verificationForm" method="POST" action="{{ url_for('scanner.confirm_scan') }}">
                         <!-- Hidden fields for scan linkage & image path -->
@@ -318,6 +335,7 @@
                                     <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeCategory"></span>
                                 </div>
                                 <select name="category" id="medCategory" class="form-select">
+                                    <option value="" disabled selected>Select category...</option>
                                     {% for cat in categories %}
                                     <option value="{{ cat }}">{{ cat|capitalize }}</option>
                                     {% endfor %}
@@ -331,7 +349,10 @@
 
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold small mb-1">Brand Name</label>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="form-label fw-semibold small mb-1">Brand Name</label>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeBrand"></span>
+                                </div>
                                 <input type="text" name="brand" id="medBrand" class="form-control" placeholder="e.g. Dolo">
                             </div>
                             <div class="col-md-6">

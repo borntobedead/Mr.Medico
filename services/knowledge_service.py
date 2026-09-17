@@ -63,11 +63,21 @@ class KnowledgeService:
         Given OCR extracted fields, identifies verified canonical knowledge candidates
         and generates a structured 'Why this match?' evidence breakdown checklist.
         """
-        name = (extracted_data.get('medicine_name') or extracted_data.get('brand_name') or '').strip()
-        generic = (extracted_data.get('generic_name') or '').strip()
-        strength = (extracted_data.get('strength') or '').strip()
+        from services.medicine_field_validator import MedicineFieldValidator
+
+        raw_name = (extracted_data.get('medicine_name') or extracted_data.get('brand_name') or '').strip()
+        name = MedicineFieldValidator.validate_medicine_name(raw_name) or ''
+
+        raw_generic = (extracted_data.get('generic_name') or '').strip()
+        generic = MedicineFieldValidator.validate_generic_name(raw_generic) or ''
+
+        strength = MedicineFieldValidator.validate_strength(extracted_data.get('strength')) or ''
         dosage_form = (extracted_data.get('dosage_form') or '').strip()
         raw_text = (extracted_data.get('raw_text') or '').lower()
+
+        # If neither name nor generic is a valid medical term, abort search immediately
+        if not name and not generic:
+            return []
 
         # Gather initial search terms
         search_terms = set()
@@ -75,12 +85,12 @@ class KnowledgeService:
             search_terms.add(name)
             # Add base token
             first_tok = name.split()[0]
-            if len(first_tok) > 2:
+            if len(first_tok) > 2 and not MedicineFieldValidator.is_technical_identifier(first_tok):
                 search_terms.add(first_tok)
         if generic:
             search_terms.add(generic)
             first_gen = generic.split()[0]
-            if len(first_gen) > 2:
+            if len(first_gen) > 2 and not MedicineFieldValidator.is_technical_identifier(first_gen):
                 search_terms.add(first_gen)
 
         candidate_pool = {}

@@ -7,9 +7,12 @@ from database import db
 from models.user import User
 from models.medicine import Medicine
 from models.scan import ScanRecord
+from unittest.mock import patch
 from services.image_preprocessor import ImagePreprocessor
 from services.ocr_service import OCRService
 from services.security_service import SecurityService
+from services.ocr.base import OCRResult, TextRegion, BoundingBox
+from services.ocr.google_vision import GoogleVisionOCR
 
 def create_dummy_image(width=400, height=400, color=(100, 150, 200), fmt='JPEG'):
     """Helper to generate an in-memory image for test uploads."""
@@ -79,13 +82,28 @@ def test_image_preprocessing_pipeline():
         if os.path.exists(p):
             os.remove(p)
 
+def mock_simulated_ocr_result(*args, **kwargs):
+    return OCRResult(
+        full_text="Paracetamol 500 mg Tablets IP\nBatch: B123\nEXP: 12/2026",
+        provider_name="google",
+        text_regions=[
+            TextRegion(text="Paracetamol", confidence=0.95, bounding_box=BoundingBox(0.1, 0.1, 0.3, 0.08)),
+            TextRegion(text="500", confidence=0.95, bounding_box=BoundingBox(0.42, 0.1, 0.1, 0.08)),
+            TextRegion(text="mg", confidence=0.95, bounding_box=BoundingBox(0.53, 0.1, 0.08, 0.08)),
+            TextRegion(text="Tablets", confidence=0.95, bounding_box=BoundingBox(0.1, 0.2, 0.2, 0.08)),
+            TextRegion(text="IP", confidence=0.90, bounding_box=BoundingBox(0.32, 0.2, 0.08, 0.08)),
+        ]
+    )
+
+
 def test_scanner_process_endpoint_valid_upload(auth_client):
     """Verifies POST /scanner/process handles multipart upload and returns confidence and extraction."""
     buf = create_dummy_image(500, 500, fmt='JPEG')
     data = {
         'image': (buf, 'paracetamol_500.jpg', 'image/jpeg')
     }
-    resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
+    with patch.object(GoogleVisionOCR, 'extract_text_regions', side_effect=mock_simulated_ocr_result):
+        resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
     assert resp.status_code == 200
     result = resp.get_json()
     assert result['success'] is True
@@ -194,7 +212,8 @@ def test_field_evidence_persistence_and_debug_endpoints(app, auth_client, test_u
     data = {
         'image': (buf, 'amoxicillin_500mg.jpg', 'image/jpeg')
     }
-    resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
+    with patch.object(GoogleVisionOCR, 'extract_text_regions', side_effect=mock_simulated_ocr_result):
+        resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
     assert resp.status_code == 200
     res_json = resp.get_json()
     assert res_json['success'] is True

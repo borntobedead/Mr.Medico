@@ -127,51 +127,54 @@ class OCRService:
 
     @classmethod
     def _extract_fallback(cls, image_path: str) -> Dict[str, Any]:
-        """Fallback when Gemini API key is not present or offline."""
-        try:
-            filename = os.path.basename(image_path)
-            clean_hint = re.sub(r'^(?:scan_|cam_)[a-f0-9]+_', '', filename)
-            clean_hint = os.path.splitext(clean_hint)[0].replace('_', ' ').replace('-', ' ')
-            
-            parsed = MedicineParser.parse_text(clean_hint)
-            
-            conf = cls.calculate_confidence(parsed)
-            field_confs = cls.calculate_field_confidences(parsed)
-            return {
-                'success': True,
-                'source': 'LOCAL_HEURISTIC',
-                'extracted_data': parsed,
-                'confidence': conf,
-                'field_confidences': field_confs,
-                'needs_verification': True,
-                'message': f'Image captured ({conf}% heuristic confidence). Please verify or fill in details.'
-            }
-        except Exception as e:
-            return {
-                'success': False,
-                'error': f"Failed to process image: {str(e)}",
-                'extracted_data': {},
-                'confidence': 0,
-                'field_confidences': {}
-            }
+        """Fallback when Gemini API key is not present or offline.
+        Strictly enforces: UPLOADED FILE NAME ≠ MEDICINE INFORMATION."""
+        empty_data = {
+            'name': None,
+            'medicine_name': None,
+            'brand_name': None,
+            'generic_name': None,
+            'dosage': None,
+            'category': None,
+            'form': None,
+            'batch_number': None,
+            'manufacturing_date': None,
+            'expiry_date': None,
+            'quantity': None
+        }
+        return {
+            'success': True,
+            'source': 'OFFLINE_PLACEHOLDER',
+            'extracted_data': empty_data,
+            'confidence': 0,
+            'field_confidences': {k: 0 for k in empty_data},
+            'needs_verification': True,
+            'message': 'No text detected or OCR offline. Please verify or fill in medicine details manually.'
+        }
 
     @classmethod
     def calculate_field_confidences(cls, data: dict) -> Dict[str, int]:
         """Calculates per-field extraction confidence (0-100%)."""
+        from services.medicine_field_validator import MedicineFieldValidator
         confs = {}
         
         # Name confidence
         name = str(data.get('name') or '').strip()
-        if len(name) > 3:
+        if not name or MedicineFieldValidator.is_technical_identifier(name):
+            confs['name'] = 0
+        elif len(name) > 3:
             confs['name'] = 96
         elif len(name) > 0:
             confs['name'] = 75
         else:
-            confs['name'] = 20
+            confs['name'] = 0
 
         # Generic name
         gen = str(data.get('generic_name') or '').strip()
-        confs['generic_name'] = 90 if len(gen) > 3 else (60 if len(gen) > 0 else 30)
+        if not gen or MedicineFieldValidator.is_technical_identifier(gen):
+            confs['generic_name'] = 0
+        else:
+            confs['generic_name'] = 90 if len(gen) > 3 else (60 if len(gen) > 0 else 0)
 
         # Expiry Date
         exp = str(data.get('expiry_date') or '').strip()
@@ -180,24 +183,33 @@ class OCRService:
         elif exp:
             confs['expiry_date'] = 65
         else:
-            confs['expiry_date'] = 25
+            confs['expiry_date'] = 0
 
         # Batch Number
         batch = str(data.get('batch_number') or '').strip()
-        confs['batch_number'] = 92 if len(batch) >= 3 else (50 if batch else 30)
+        if not batch or MedicineFieldValidator.is_technical_identifier(batch):
+            confs['batch_number'] = 0
+        else:
+            confs['batch_number'] = 92 if len(batch) >= 3 else (50 if batch else 0)
 
         # Dosage
         dosage = str(data.get('dosage') or '').strip()
-        confs['dosage'] = 90 if re.search(r'\d+\s*(?:mg|ml|g|mcg|iu)', dosage, re.I) else (65 if dosage else 40)
+        if not dosage or MedicineFieldValidator.is_technical_identifier(dosage):
+            confs['dosage'] = 0
+        else:
+            confs['dosage'] = 90 if re.search(r'\d+\s*(?:mg|ml|g|mcg|iu)', dosage, re.I) else (65 if dosage else 0)
 
         # Manufacturer
         mfg = str(data.get('manufacturer') or '').strip()
-        confs['manufacturer'] = 88 if len(mfg) > 3 else (55 if mfg else 35)
+        if not mfg or MedicineFieldValidator.is_technical_identifier(mfg):
+            confs['manufacturer'] = 0
+        else:
+            confs['manufacturer'] = 88 if len(mfg) > 3 else (55 if mfg else 0)
 
         # Category
         cat = str(data.get('category') or '').strip().lower()
         valid_cats = {'tablet', 'capsule', 'syrup', 'injection', 'cream', 'drops', 'inhaler', 'ointment', 'gel', 'powder', 'other'}
-        confs['category'] = 90 if cat in valid_cats else 45
+        confs['category'] = 90 if cat in valid_cats else 0
 
         return confs
 
@@ -213,5 +225,8 @@ class OCRService:
             'category': 0.10,
             'manufacturer': 0.05
         }
-        total_score = sum(field_confs.get(k, 30) * w for k, w in weights.items())
-        return min(max(int(total_score), 25), 98)
+        valid_scores = [field_confs[k] for k in weights if field_confs.get(k, 0) > 0]
+        if not valid_scores:
+            return 0
+        total_score = sum(field_confs.get(k, 0) * w for k, w in weights.items())
+        return min(max(int(total_score), 0), 98)

@@ -120,9 +120,26 @@ def add():
         mfg_date_str = request.form.get('manufacturing_date', '').strip()
         exp_date_str = request.form.get('expiry_date', '').strip()
         
+        from services.medicine_field_validator import MedicineFieldValidator
+
         if not name or not exp_date_str:
             flash('Medicine Name and Expiry Date are required fields.', 'danger')
             return redirect(url_for('medicines.add'))
+
+        if MedicineFieldValidator.is_technical_identifier(name):
+            flash(f"'{name}' is an uploaded filename or technical identifier, not a valid medicine name.", 'danger')
+            return redirect(url_for('medicines.add'))
+
+        valid_name = MedicineFieldValidator.validate_medicine_name(name)
+        if not valid_name:
+            flash('Please enter a valid medicine name.', 'danger')
+            return redirect(url_for('medicines.add'))
+
+        name = valid_name
+        brand_name = MedicineFieldValidator.validate_brand_name(brand_name) or ''
+        generic_name = MedicineFieldValidator.validate_generic_name(generic_name) or ''
+        batch_number = MedicineFieldValidator.validate_batch_number(batch_number) or ''
+        manufacturer = MedicineFieldValidator.validate_manufacturer(manufacturer) or ''
             
         try:
             expiry_date = datetime.strptime(exp_date_str, '%Y-%m-%d').date()
@@ -225,10 +242,21 @@ def edit(medicine_id: int):
     categories = ['tablet', 'capsule', 'syrup', 'injection', 'cream', 'drops', 'inhaler', 'ointment', 'gel', 'powder', 'other']
     
     if request.method == 'POST':
-        medicine.name = request.form.get('name', '').strip()
-        medicine.generic_name = request.form.get('generic_name', '').strip()
-        medicine.brand_name = request.form.get('brand_name', '').strip()
-        medicine.manufacturer = request.form.get('manufacturer', '').strip()
+        from services.medicine_field_validator import MedicineFieldValidator
+        raw_name = request.form.get('name', '').strip()
+        if not raw_name or MedicineFieldValidator.is_technical_identifier(raw_name):
+            flash('Please enter a valid medicine name (filenames and technical identifiers are not allowed).', 'danger')
+            return redirect(url_for('medicines.edit', medicine_id=medicine.id))
+
+        valid_name = MedicineFieldValidator.validate_medicine_name(raw_name)
+        if not valid_name:
+            flash('Please enter a valid medicine name.', 'danger')
+            return redirect(url_for('medicines.edit', medicine_id=medicine.id))
+
+        medicine.name = valid_name
+        medicine.generic_name = MedicineFieldValidator.validate_generic_name(request.form.get('generic_name', '').strip()) or ''
+        medicine.brand_name = MedicineFieldValidator.validate_brand_name(request.form.get('brand_name', '').strip()) or ''
+        medicine.manufacturer = MedicineFieldValidator.validate_manufacturer(request.form.get('manufacturer', '').strip()) or ''
         medicine.category = request.form.get('category', 'tablet').strip().lower()
         medicine.dosage = request.form.get('dosage', '').strip()
         medicine.form = request.form.get('form', 'Strip').strip()

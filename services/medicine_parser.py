@@ -26,15 +26,15 @@ class MedicineParser:
         lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
         
         extracted: Dict[str, Any] = {
-            'name': '',
-            'generic_name': '',
-            'dosage': '',
-            'category': 'tablet',
-            'form': 'Strip',
-            'batch_number': '',
+            'name': None,
+            'generic_name': None,
+            'dosage': None,
+            'category': None,
+            'form': None,
+            'batch_number': None,
             'manufacturing_date': None,
             'expiry_date': None,
-            'quantity': 10,
+            'quantity': None,
             'confidence_score': 0.0,
             'raw_text': raw_text
         }
@@ -48,11 +48,18 @@ class MedicineParser:
         dosage_match = cls.DOSAGE_REGEX.search(full_text)
         if dosage_match:
             extracted['dosage'] = dosage_match.group(1).strip()
+        else:
+            num_match = re.search(r'\b(1000|650|625|500|400|250|200|125|100|50|40|25|20|10|5)\b', full_text)
+            if num_match:
+                extracted['dosage'] = num_match.group(1).strip()
             
         # 2. Extract Batch Number
         batch_match = cls.BATCH_REGEX.search(full_text)
         if batch_match:
-            extracted['batch_number'] = batch_match.group(1).strip()
+            from services.medicine_field_validator import MedicineFieldValidator
+            b_val = batch_match.group(1).strip()
+            if not MedicineFieldValidator.is_technical_identifier(b_val):
+                extracted['batch_number'] = b_val
             
         # 3. Extract Expiry Date
         exp_match = cls.EXP_REGEX.search(full_text)
@@ -80,20 +87,22 @@ class MedicineParser:
                 break
                 
         # 6. Extract Candidate Medicine Name
-        # Usually the first non-generic title line that isn't 'Mfg' or 'Exp' or 'Batch'
-        candidate_name = ""
+        from services.medicine_field_validator import MedicineFieldValidator
+        candidate_name = None
         for line in lines[:5]:
             clean_line = line.strip()
-            if len(clean_line) < 3:
+            if len(clean_line) < 3 or MedicineFieldValidator.is_technical_identifier(clean_line):
                 continue
             if any(kw in clean_line.lower() for kw in ['batch', 'exp', 'mfg', 'mfd', 'lic', 'm.r.p', 'rs.', 'keep out']):
                 continue
             # Remove dosage if included in title
-            candidate_name = cls.DOSAGE_REGEX.sub('', clean_line).strip()
-            if candidate_name:
+            c_name = cls.DOSAGE_REGEX.sub('', clean_line).strip()
+            valid = MedicineFieldValidator.validate_medicine_name(c_name)
+            if valid:
+                candidate_name = valid
                 break
                 
-        extracted['name'] = candidate_name if candidate_name else (lines[0] if lines else 'Scanned Medicine')
+        extracted['name'] = candidate_name
         
         # Keep expiry_date as None if parsing couldn't find a reliable date.
         # NEVER invent or guess a default expiry date.

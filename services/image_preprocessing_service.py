@@ -259,6 +259,119 @@ class ImagePreprocessingService:
         return sharpened
 
     @classmethod
+    def rotate_image(cls, img: Image.Image, angle: int) -> Image.Image:
+        """
+        Rotates image by specified clockwise degrees (0, 90, 180, 270) using lossless PIL
+        transposition where possible, or bicubic interpolation with expand=True for arbitrary angles.
+        """
+        normalized_angle = int(angle) % 360
+        if normalized_angle == 0:
+            return img.copy()
+        elif normalized_angle == 90:
+            return img.transpose(Image.Transpose.ROTATE_270)
+        elif normalized_angle == 180:
+            return img.transpose(Image.Transpose.ROTATE_180)
+        elif normalized_angle == 270:
+            return img.transpose(Image.Transpose.ROTATE_90)
+        else:
+            # Arbitrary rotation: PIL rotate is counter-clockwise, so pass -angle
+            return img.rotate(-normalized_angle, expand=True, resample=Image.Resampling.BICUBIC)
+
+    @classmethod
+    def detect_package_bounds(cls, img: Image.Image) -> Optional[BoundingBox]:
+        """
+        Identifies the medicine package/blister/box region to eliminate background clutter
+        (e.g. tables, hands, beds, surrounding objects) before OCR (Section 8).
+        Returns normalized BoundingBox or None if package already fills the frame.
+        """
+        w, h = img.size
+        if w < 100 or h < 100:
+            return None
+
+        # Downsample for fast analysis
+        thumb_w = 256
+        thumb_h = max(32, int(256 * (h / w)))
+        thumb = img.resize((thumb_w, thumb_h), Image.Resampling.BILINEAR)
+        gray = thumb.convert('L')
+
+        # Edges & foreground energy
+        edges = gray.filter(ImageFilter.FIND_EDGES)
+
+        row_mass = []
+        for y in range(thumb_h):
+            row_energy = sum(edges.getpixel((x, y)) for x in range(thumb_w)) / thumb_w
+            row_mass.append(row_energy)
+
+        col_mass = []
+        for x in range(thumb_w):
+            col_energy = sum(edges.getpixel((x, y)) for y in range(thumb_h)) / thumb_h
+            col_mass.append(col_energy)
+
+        avg_energy = sum(row_mass) / len(row_mass) if row_mass else 0
+        thresh = max(10.0, avg_energy * 0.35)
+
+        # Find bounding indices
+        min_y = 0
+        for y, e in enumerate(row_mass):
+            if e >= thresh:
+                min_y = y
+                break
+
+        max_y = thumb_h - 1
+        for y in range(thumb_h - 1, -1, -1):
+            if row_mass[y] >= thresh:
+                max_y = y
+                break
+
+        min_x = 0
+        for x, e in enumerate(col_mass):
+            if e >= thresh:
+                min_x = x
+                break
+
+        max_x = thumb_w - 1
+        for x in range(thumb_w - 1, -1, -1):
+            if col_mass[x] >= thresh:
+                max_x = x
+                break
+
+        # Normalize coordinates
+        norm_x = min_x / thumb_w
+        norm_y = min_y / thumb_h
+        norm_w = (max_x - min_x) / thumb_w
+        norm_h = (max_y - min_y) / thumb_h
+
+        # Add small safety padding (3%)
+        pad = 0.03
+        final_x = max(0.0, norm_x - pad)
+        final_y = max(0.0, norm_y - pad)
+        final_w = min(1.0 - final_x, norm_w + 2 * pad)
+        final_h = min(1.0 - final_y, norm_h + 2 * pad)
+
+        box_area = final_w * final_h
+        # If the package fills most of the frame (>= 88%) or is too tiny (< 15%),
+        # full image is better or no distinct boundary was found.
+        if box_area >= 0.88 or box_area < 0.15:
+            return None
+
+        return BoundingBox(x=round(final_x, 4), y=round(final_y, 4), width=round(final_w, 4), height=round(final_h, 4))
+
+    @classmethod
+    def crop_package_region(cls, img: Image.Image, padding: float = 0.03) -> Tuple[Image.Image, Optional[BoundingBox]]:
+        """Crops the localized package region while preserving the original."""
+        box = cls.detect_package_bounds(img)
+        if not box:
+            return img, None
+        w, h = img.size
+        left = max(0, int(box.x * w))
+        top = max(0, int(box.y * h))
+        right = min(w, int((box.x + box.width) * w))
+        bottom = min(h, int((box.y + box.height) * h))
+        if right > left + 50 and bottom > top + 50:
+            return img.crop((left, top, right, bottom)), box
+        return img, None
+
+    @classmethod
     def image_to_bytes(cls, img: Image.Image, fmt: str = 'JPEG', quality: int = 92) -> bytes:
         """Converts PIL Image to encoded bytes."""
         buf = io.BytesIO()

@@ -243,6 +243,69 @@ class MedicineExtractionResult:
             'pipeline_stages': self.pipeline_stages,
         }
 
+    def to_structured_dict(self) -> Dict[str, Any]:
+        """
+        Returns the exact standardized JSON schema specified in Section 24:
+        {
+          "medicine": { "medicine_name": ..., "brand_name": ..., "generic_name": ..., ... },
+          "evidence": { ... },
+          "confidence": { "overall": ..., "fields": { ... } },
+          "verification": { "required": true, "fields_needing_review": [ ... ] }
+        }
+        """
+        def _val(ev: Optional[FieldEvidence]) -> Optional[str]:
+            return str(ev.value) if (ev and ev.value is not None) else None
+
+        # Build active_ingredients list
+        active_ing = []
+        if self.generic_name and self.generic_name.value:
+            active_ing.append(str(self.generic_name.value))
+        for ing in self.active_ingredients:
+            if isinstance(ing, str) and ing not in active_ing:
+                active_ing.append(ing)
+            elif isinstance(ing, dict) and ing.get('name') and ing['name'] not in active_ing:
+                active_ing.append(ing['name'])
+
+        # Build strength list
+        strength_list = []
+        if self.strength and self.strength.value:
+            strength_list.append(str(self.strength.value))
+
+        evidence_dict = {}
+        confidence_dict = {}
+        for ev in self.all_field_evidences():
+            evidence_dict[ev.field_name] = ev.to_dict()
+            confidence_dict[ev.field_name] = int(round(ev.confidence * 100))
+
+        return {
+            'medicine': {
+                'medicine_name': _val(self.medicine_name),
+                'brand_name': _val(self.brand_name),
+                'generic_name': _val(self.generic_name),
+                'active_ingredients': active_ing,
+                'strength': strength_list,
+                'dosage_form': _val(self.dosage_form),
+                'manufacturer': _val(self.manufacturer),
+                'marketer': _val(self.marketed_by),
+                'batch_number': _val(self.batch_number),
+                'manufacturing_date': _val(self.manufacturing_date),
+                'expiry_date': _val(self.expiry_date),
+                'mrp': _val(self.mrp),
+                'pack_size': _val(self.pack_size),
+                'composition': self.composition,
+                'storage_condition': _val(self.storage_condition),
+            },
+            'evidence': evidence_dict,
+            'confidence': {
+                'overall': int(round(self.overall_confidence * 100)) if self.overall_confidence > 0 else 0,
+                'fields': confidence_dict
+            },
+            'verification': {
+                'required': True,
+                'fields_needing_review': self.fields_needing_review
+            }
+        }
+
 
 # ---------------------------------------------------------------------------
 # Abstract OCR Provider

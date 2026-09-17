@@ -41,9 +41,11 @@ class FieldValidationService:
             
         match = re.search(r'\b(\d+(?:\.\d+)?)\s*(mg|g|mcg|ml|%)\b', strength_text, re.IGNORECASE)
         if match:
+            num = float(match.group(1))
+            val = int(num) if num.is_integer() else num
             return {
                 'valid': True, 
-                'value': float(match.group(1)), 
+                'value': val, 
                 'unit': match.group(2).lower(),
                 'raw_text': strength_text
             }
@@ -54,10 +56,11 @@ class FieldValidationService:
     def validate_batch_number(cls, batch: str) -> Dict[str, Any]:
         """Alphanumeric with hyphens/slashes, 3-20 chars"""
         if not batch:
-            return {'valid': False, 'raw_text': batch}
+            return {'valid': False, 'clean_batch': '', 'raw_text': batch}
             
-        is_valid = bool(re.fullmatch(r'[A-Za-z0-9\-/]{3,20}', batch.strip()))
-        return {'valid': is_valid, 'raw_text': batch}
+        clean = batch.strip()
+        is_valid = bool(re.fullmatch(r'[A-Za-z0-9\-/]{3,20}', clean))
+        return {'valid': is_valid, 'clean_batch': clean, 'raw_text': batch}
     
     @classmethod
     def validate_mrp(cls, mrp_text: str) -> Dict[str, Any]:

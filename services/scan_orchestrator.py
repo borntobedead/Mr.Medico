@@ -7,6 +7,8 @@ Cross-Field Validation -> Confidence Calculation -> Targeted Second Pass -> Veri
 """
 
 import time
+import hashlib
+from collections import OrderedDict
 from typing import Dict, Any, Optional, List, Union
 from PIL import Image
 from services.ocr import get_ocr_provider
@@ -17,6 +19,36 @@ from services.medicine_extraction_service import MedicineExtractionService
 from services.confidence_service import ConfidenceService
 from services.field_validation_service import FieldValidationService
 from services.barcode_service import BarcodeService
+
+
+class ScanSessionCache:
+    """In-memory cache for single scan sessions to prevent duplicate OCR calls (Section 53)."""
+    MAX_ENTRIES = 64
+    _cache: OrderedDict = OrderedDict()
+
+    @classmethod
+    def get_key(cls, image_bytes: bytes, provider_name: str, rotation: int = 0) -> str:
+        h = hashlib.sha256(image_bytes).hexdigest()
+        return f"{h}:{provider_name}:{rotation}"
+
+    @classmethod
+    def get(cls, key: str) -> Optional[Dict[str, Any]]:
+        if key in cls._cache:
+            cls._cache.move_to_end(key)
+            return cls._cache[key]
+        return None
+
+    @classmethod
+    def put(cls, key: str, value: Dict[str, Any]):
+        if key in cls._cache:
+            cls._cache.move_to_end(key)
+        cls._cache[key] = value
+        if len(cls._cache) > cls.MAX_ENTRIES:
+            cls._cache.popitem(last=False)
+
+    @classmethod
+    def clear(cls):
+        cls._cache.clear()
 
 
 class ScanOrchestrator:
@@ -32,6 +64,7 @@ class ScanOrchestrator:
         gemini_api_key: str = '',
         barcode_hint: Optional[str] = None,
         filename_hint: Optional[str] = None,
+        rotation_angle: int = 0,
         debug_mode: bool = False
     ) -> Dict[str, Any]:
         """
@@ -75,17 +108,35 @@ class ScanOrchestrator:
         log_stage('QUALITY_ASSESSMENT', 'SUCCESS', f"Quality: {quality_report['overall']}, Blur risk: {quality_report['blur_risk']}")
 
         # -------------------------------------------------------------
-        # STAGE 3: Orientation Normalization
+        # STAGE 3: Orientation Normalization & Multi-Angle Rotation
         # -------------------------------------------------------------
         log_stage('ORIENTATION_NORMALIZATION', 'RUNNING', 'Checking EXIF tags and orientation')
         upright_pil = ImagePreprocessingService.normalize_orientation(raw_pil)
-        log_stage('ORIENTATION_NORMALIZATION', 'SUCCESS', 'Image normalized upright')
+        
+        # Apply user or detected rotation (Section 10: 0°, 90°, 180°, 270°)
+        if rotation_angle and rotation_angle % 360 != 0:
+            upright_pil = ImagePreprocessingService.rotate_image(upright_pil, rotation_angle)
+            log_stage('ORIENTATION_NORMALIZATION', 'SUCCESS', f"Normalized and rotated by {rotation_angle}°")
+        else:
+            log_stage('ORIENTATION_NORMALIZATION', 'SUCCESS', 'Image normalized upright')
+
+        # -------------------------------------------------------------
+        # STAGE 3.5: Package Localization (Section 8)
+        # -------------------------------------------------------------
+        log_stage('PACKAGE_DETECTION', 'RUNNING', 'Detecting medicine packaging boundaries')
+        package_box = ImagePreprocessingService.detect_package_bounds(upright_pil)
+        if package_box:
+            working_pil, _ = ImagePreprocessingService.crop_package_region(upright_pil)
+            log_stage('PACKAGE_DETECTION', 'SUCCESS', f"Package localized at {package_box.to_dict()}")
+        else:
+            working_pil = upright_pil
+            log_stage('PACKAGE_DETECTION', 'SKIPPED', 'Packaging fills frame or background uniform')
 
         # -------------------------------------------------------------
         # STAGE 4: Multi-Variant Preprocessing
         # -------------------------------------------------------------
         log_stage('PREPROCESSING_VARIANTS', 'RUNNING', 'Generating enhanced and high-contrast copies')
-        variants = ImagePreprocessingService.generate_variants(upright_pil)
+        variants = ImagePreprocessingService.generate_variants(working_pil)
         log_stage('PREPROCESSING_VARIANTS', 'SUCCESS', 'Generated original, enhanced, and high-contrast variants')
 
         # -------------------------------------------------------------
@@ -98,26 +149,33 @@ class ScanOrchestrator:
             log_stage('BARCODE_DECODE', 'SUCCESS', f"Format: {barcode_metadata.get('format')}")
 
         # -------------------------------------------------------------
-        # STAGE 6: Primary OCR Pass
+        # STAGE 6: Primary OCR Pass with Session Cache (Section 53)
         # -------------------------------------------------------------
-        log_stage('PRIMARY_OCR', 'RUNNING', f"Invoking provider '{provider_name}'")
         enhanced_bytes = ImagePreprocessingService.image_to_bytes(variants['enhanced'])
-        
-        # Determine credentials
-        ocr_key = google_vision_key if provider_name == 'google' else (gemini_api_key or api_key)
-        try:
-            provider = get_ocr_provider(provider_name, api_key=ocr_key)
-            ocr_result: OCRResult = provider.extract_text_regions(enhanced_bytes)
-        except Exception as e:
-            # Fallback to Gemini if Google Vision fails or key is missing
-            print(f"[ScanOrchestrator] Provider '{provider_name}' failed: {e}. Attempting Gemini OCR fallback.")
-            provider = get_ocr_provider('gemini', api_key=gemini_api_key or api_key)
-            ocr_result = provider.extract_text_regions(enhanced_bytes)
+        cache_key = ScanSessionCache.get_key(enhanced_bytes, provider_name, rotation=rotation_angle)
+        cached_entry = ScanSessionCache.get(cache_key)
 
-        if not ocr_result.success:
-            log_stage('PRIMARY_OCR', 'FAILED', ocr_result.error or 'No text regions detected')
+        if cached_entry:
+            log_stage('PRIMARY_OCR', 'CACHE_HIT', f"Reusing cached OCR results for session hash {cache_key[:12]}")
+            ocr_result: OCRResult = cached_entry['ocr_result']
         else:
-            log_stage('PRIMARY_OCR', 'SUCCESS', f"Found {len(ocr_result.text_regions)} word regions")
+            log_stage('PRIMARY_OCR', 'RUNNING', f"Invoking provider '{provider_name}'")
+            # Determine credentials
+            ocr_key = google_vision_key if provider_name == 'google' else (gemini_api_key or api_key)
+            try:
+                provider = get_ocr_provider(provider_name, api_key=ocr_key)
+                ocr_result = provider.extract_text_regions(enhanced_bytes)
+            except Exception as e:
+                # Fallback to Gemini if Google Vision fails or key is missing
+                print(f"[ScanOrchestrator] Provider '{provider_name}' failed: {e}. Attempting Gemini OCR fallback.")
+                provider = get_ocr_provider('gemini', api_key=gemini_api_key or api_key)
+                ocr_result = provider.extract_text_regions(enhanced_bytes)
+
+            if not ocr_result.success:
+                log_stage('PRIMARY_OCR', 'FAILED', ocr_result.error or 'No text regions detected')
+            else:
+                log_stage('PRIMARY_OCR', 'SUCCESS', f"Found {len(ocr_result.text_regions)} word regions")
+                ScanSessionCache.put(cache_key, {'ocr_result': ocr_result})
 
         # -------------------------------------------------------------
         # STAGE 7: Text Region Reconstruction (Words -> Lines)
@@ -211,12 +269,18 @@ class ScanOrchestrator:
         extracted_dict['dosage'] = extracted_dict.get('strength') or ''
         extracted_dict['quantity'] = 10
 
+        structured = extraction_res.to_structured_dict()
         response = {
             'success': True,
             'confidence': int(overall_conf * 100),
             'field_confidences': field_confs,
             'field_evidence': field_evidences_dict,
             'extracted_data': extracted_dict,
+            'medicine': structured['medicine'],
+            'evidence': structured['evidence'],
+            'confidence_details': structured['confidence'],
+            'verification': structured['verification'],
+            'verification_required': True,
             'quality_report': quality_report,
             'text_regions': [r.to_dict() for r in ocr_result.text_regions[:60]],
             'lines': [l.to_dict() for l in lines[:30]],

@@ -200,9 +200,14 @@ class MedicineExtractionService:
         # Dosage Form
         for form in PharmaDictionary.DOSAGE_FORMS:
             if re.search(r'\b' + re.escape(form) + r'\b', full_text, re.IGNORECASE):
+                norm_form = form.capitalize()
+                if norm_form.lower() == 'tablets':
+                    norm_form = 'Tablet'
+                elif norm_form.lower() == 'capsules':
+                    norm_form = 'Capsule'
                 result.dosage_form = FieldEvidence(
                     field_name='dosage_form',
-                    value=form.capitalize(),
+                    value=norm_form,
                     raw_text=form,
                     source='rules',
                     confidence=0.90,
@@ -226,33 +231,123 @@ class MedicineExtractionService:
                 semantic_category='MANUFACTURER'
             )
 
-        # 7. Medicine Name Detection (Prominent candidate)
-        # Search lines from top 5 that are not dates, batch, mrp, or generic warnings
-        name_candidates = []
-        for line in lines[:6]:
+        # 7. Semantic Separation: Generic Name, Brand Name, and Medicine Name
+        detected_generic = None
+        generic_line = None
+        for line in lines:
+            gen = PharmaDictionary.extract_generic_name(line.text)
+            if gen:
+                detected_generic = gen
+                generic_line = line
+                break
+
+        if detected_generic and generic_line:
+            result.generic_name = FieldEvidence(
+                field_name='generic_name',
+                value=detected_generic,
+                raw_text=generic_line.text,
+                source='ocr+rules',
+                bounding_box=generic_line.bounding_box,
+                confidence=0.92,
+                status='HIGH',
+                semantic_category='GENERIC_NAME'
+            )
+            result.active_ingredients = [{'name': detected_generic}]
+
+        # Find distinct brand name candidates (not false positives, not pure generics, not dates/mrp/batch/mfg)
+        brand_candidates = []
+        for line in lines[:8]:
             text_clean = line.text.strip()
             if len(text_clean) < 3:
                 continue
-            cat = PharmaDictionary.classify_text(text_clean)
-            if cat in ('EXPIRY_DATE', 'MANUFACTURING_DATE', 'BATCH_NUMBER', 'MRP', 'WARNING', 'STORAGE'):
+            if PharmaDictionary.is_false_positive_name(text_clean):
                 continue
-            # Score prominence by box height and position
-            prominence = (line.bounding_box.height * 2.0) - line.bounding_box.y
-            name_candidates.append((prominence, line))
+            cat = PharmaDictionary.classify_text(text_clean)
+            if cat in ('EXPIRY_DATE', 'MANUFACTURING_DATE', 'BATCH_NUMBER', 'MRP', 'WARNING', 'STORAGE', 'PRESCRIPTION'):
+                continue
+            # If line is identical to generic or manufacturer, skip
+            if detected_generic and text_clean.lower() == detected_generic.lower():
+                continue
+            if result.manufacturer and result.manufacturer.value and text_clean.lower() in result.manufacturer.value.lower():
+                continue
+            # Check if line contains brand-like text
+            # E.g. "Crocin 650" where generic is "Paracetamol"
+            # Strip pure strength from brand name candidate
+            brand_clean = PharmaDictionary.STRENGTH_PATTERN.sub('', text_clean).strip()
+            # Strip dosage form
+            for df in PharmaDictionary.DOSAGE_FORMS:
+                brand_clean = re.sub(r'\b' + re.escape(df) + r'\b', '', brand_clean, flags=re.IGNORECASE).strip()
+            # Strip pharmacopoeia
+            brand_clean = re.sub(r'\b(?:IP|USP|BP)\b', '', brand_clean, flags=re.IGNORECASE).strip()
 
-        if name_candidates:
-            name_candidates.sort(key=lambda x: x[0], reverse=True)
-            best_line = name_candidates[0][1]
+            if brand_clean and not PharmaDictionary.is_false_positive_name(brand_clean):
+                if not (detected_generic and brand_clean.lower() == detected_generic.lower()):
+                    prominence = (line.bounding_box.height * 2.5) - line.bounding_box.y
+                    brand_candidates.append((prominence, brand_clean, line))
+
+        if brand_candidates:
+            brand_candidates.sort(key=lambda x: x[0], reverse=True)
+            best_brand_text, best_brand_line = brand_candidates[0][1], brand_candidates[0][2]
+            result.brand_name = FieldEvidence(
+                field_name='brand_name',
+                value=best_brand_text,
+                raw_text=best_brand_line.text,
+                source='ocr+rules',
+                bounding_box=best_brand_line.bounding_box,
+                confidence=0.88,
+                status='HIGH',
+                semantic_category='BRAND_NAME'
+            )
             result.medicine_name = FieldEvidence(
                 field_name='medicine_name',
-                value=best_line.text.strip(),
-                raw_text=best_line.text,
+                value=best_brand_text,
+                raw_text=best_brand_line.text,
                 source='ocr+rules',
-                bounding_box=best_line.bounding_box,
-                confidence=0.85,
+                bounding_box=best_brand_line.bounding_box,
+                confidence=0.88,
                 status='HIGH',
                 semantic_category='MEDICINE_NAME'
             )
+        elif result.generic_name:
+            # When no separate brand is visible (e.g. "Paracetamol 500 mg Tablets")
+            # Do NOT invent a brand name!
+            result.brand_name = None
+            result.medicine_name = FieldEvidence(
+                field_name='medicine_name',
+                value=result.generic_name.value,
+                raw_text=result.generic_name.raw_text,
+                source='ocr+rules',
+                bounding_box=result.generic_name.bounding_box,
+                confidence=result.generic_name.confidence,
+                status='HIGH',
+                semantic_category='MEDICINE_NAME'
+            )
+        else:
+            # Fallback prominent candidate after rejecting false positives
+            fallback_candidates = []
+            for line in lines[:6]:
+                text_clean = line.text.strip()
+                if len(text_clean) < 3 or PharmaDictionary.is_false_positive_name(text_clean):
+                    continue
+                cat = PharmaDictionary.classify_text(text_clean)
+                if cat in ('EXPIRY_DATE', 'MANUFACTURING_DATE', 'BATCH_NUMBER', 'MRP', 'WARNING', 'STORAGE'):
+                    continue
+                prominence = (line.bounding_box.height * 2.0) - line.bounding_box.y
+                fallback_candidates.append((prominence, line))
+            if fallback_candidates:
+                fallback_candidates.sort(key=lambda x: x[0], reverse=True)
+                best_line = fallback_candidates[0][1]
+                clean_name = PharmaDictionary.STRENGTH_PATTERN.sub('', best_line.text).strip()
+                result.medicine_name = FieldEvidence(
+                    field_name='medicine_name',
+                    value=clean_name or best_line.text.strip(),
+                    raw_text=best_line.text,
+                    source='ocr+rules',
+                    bounding_box=best_line.bounding_box,
+                    confidence=0.75,
+                    status='MEDIUM',
+                    semantic_category='MEDICINE_NAME'
+                )
 
         # 8. Reconcile with Barcode Data if provided
         if barcode_data:
@@ -440,5 +535,25 @@ Return ONLY the raw JSON object without markdown fences or additional commentary
         # Additional metadata
         if gemini.get('composition'):
             result.composition = gemini['composition']
+
+        # Enforce zero-hallucination brand policy:
+        # Never allow brand_name to equal generic_name or be a generic salt or false positive
+        if result.brand_name and result.brand_name.value:
+            b_val = str(result.brand_name.value).strip()
+            g_val = str(result.generic_name.value).strip() if (result.generic_name and result.generic_name.value) else ""
+            if b_val.lower() == g_val.lower() or b_val in PharmaDictionary.COMMON_GENERICS or PharmaDictionary.is_false_positive_name(b_val):
+                result.brand_name = None
+
+        if (not result.medicine_name or not result.medicine_name.value) and result.generic_name and result.generic_name.value:
+            result.medicine_name = FieldEvidence(
+                field_name='medicine_name',
+                value=result.generic_name.value,
+                raw_text=result.generic_name.raw_text,
+                source=result.generic_name.source,
+                bounding_box=result.generic_name.bounding_box,
+                confidence=result.generic_name.confidence,
+                status=result.generic_name.status,
+                semantic_category='MEDICINE_NAME'
+            )
 
         return result

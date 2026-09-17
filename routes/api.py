@@ -107,3 +107,160 @@ def list_notifications():
         'unread_count': NotificationService.get_unread_count(current_user.id),
         'data': [n.to_dict() for n in notifs]
     })
+
+
+@api_bp.route('/scanner/analyze', methods=['POST'])
+def analyze_medicine_image():
+    """
+    Dedicated API endpoint for pharmaceutical packaging text detection and semantic extraction (Section 51).
+    Accepts multipart/form-data with 'image' file, or base64 'camera_data' / 'pasted_data'.
+    Returns structured JSON according to Section 24 schema without exposing any internal credentials.
+    """
+    import os
+    import uuid
+    import base64
+    import json
+    from werkzeug.utils import secure_filename
+    from flask import current_app
+    from services.scan_orchestrator import ScanOrchestrator
+    from services.image_preprocessing_service import ImagePreprocessingService
+    from services.security_service import SecurityService
+    from models.scan import ScanRecord
+    from models.field_evidence import MedicineFieldEvidence
+
+    # 1. Rate limiting
+    client_ip = request.remote_addr or '127.0.0.1'
+    if not SecurityService.check_rate_limit(f"api_scan_{client_ip}", limit=30, window_seconds=60):
+        return jsonify({
+            'success': False,
+            'error': 'Scan API rate limit exceeded. Please wait before submitting another request.'
+        }), 429
+
+    upload_dir = current_app.config.get('UPLOAD_FOLDER', '/tmp')
+    os.makedirs(upload_dir, exist_ok=True)
+
+    saved_image_path = None
+    barcode_hint = request.form.get('barcode_hint')
+    rotation_angle = int(request.form.get('rotation', 0) or 0)
+
+    # 2. Extract image from files, forms, or json
+    if 'image' in request.files and request.files['image'].filename:
+        file = request.files['image']
+        safe_name = secure_filename(file.filename)
+        ext = os.path.splitext(safe_name)[1].lower() or '.jpg'
+        saved_image_path = os.path.join(upload_dir, f"api_scan_{uuid.uuid4().hex}{ext}")
+        file.save(saved_image_path)
+    elif request.form.get('camera_data') or request.form.get('pasted_data'):
+        data_url = request.form.get('camera_data') or request.form.get('pasted_data')
+        try:
+            _, encoded = data_url.split(',', 1)
+            raw_bytes = base64.b64decode(encoded)
+            saved_image_path = os.path.join(upload_dir, f"api_scan_{uuid.uuid4().hex}.jpg")
+            with open(saved_image_path, 'wb') as f:
+                f.write(raw_bytes)
+        except Exception as e:
+            return jsonify({'success': False, 'error': f'Failed to decode base64 image data: {e}'}), 400
+    elif request.is_json and request.get_json().get('image_data'):
+        data_url = request.get_json()['image_data']
+        try:
+            _, encoded = data_url.split(',', 1)
+            raw_bytes = base64.b64decode(encoded)
+            saved_image_path = os.path.join(upload_dir, f"api_scan_{uuid.uuid4().hex}.jpg")
+            with open(saved_image_path, 'wb') as f:
+                f.write(raw_bytes)
+        except Exception as e:
+            return jsonify({'success': False, 'error': f'Failed to decode base64 image data: {e}'}), 400
+    elif request.data and request.content_type and request.content_type.startswith('image/'):
+        ext = '.png' if 'png' in request.content_type else '.jpg'
+        saved_image_path = os.path.join(upload_dir, f"api_scan_{uuid.uuid4().hex}{ext}")
+        with open(saved_image_path, 'wb') as f:
+            f.write(request.data)
+
+    if not saved_image_path or not os.path.exists(saved_image_path):
+        return jsonify({
+            'success': False,
+            'error': 'No image provided. Please supply multipart/form-data image or base64 image_data.'
+        }), 400
+
+    # 3. Validation
+    max_size = current_app.config.get('MAX_CONTENT_LENGTH', 10 * 1024 * 1024)
+    min_dim = current_app.config.get('SCANNER_MIN_DIMENSION', 300)
+    validation = ImagePreprocessingService.validate_image_file(saved_image_path, max_size_bytes=max_size, min_dimension=min_dim)
+    if not validation['valid']:
+        try:
+            if os.path.exists(saved_image_path):
+                os.remove(saved_image_path)
+        except OSError:
+            pass
+        return jsonify({'success': False, 'error': validation['error']}), 400
+
+    # 4. Orchestrate pipeline
+    provider = current_app.config.get('OCR_PROVIDER', 'google')
+    gv_key = current_app.config.get('GOOGLE_VISION_API_KEY', '')
+    gemini_key = current_app.config.get('GEMINI_API_KEY', '')
+
+    scan_res = ScanOrchestrator.run_medicine_scan(
+        image_input=saved_image_path,
+        provider_name=provider,
+        api_key=gemini_key,
+        google_vision_key=gv_key,
+        gemini_api_key=gemini_key,
+        barcode_hint=barcode_hint,
+        rotation_angle=rotation_angle,
+        debug_mode=False
+    )
+
+    if not scan_res.get('success'):
+        return jsonify(scan_res), 400
+
+    # 5. Persist record if user is authenticated
+    scan_id = uuid.uuid4().hex[:8]
+    if current_user and current_user.is_authenticated:
+        try:
+            scan = ScanRecord(
+                user_id=current_user.id,
+                scan_session_id=str(uuid.uuid4()),
+                ocr_provider=scan_res.get('provider', provider),
+                scan_type='API_SCAN',
+                confidence_score=scan_res.get('confidence', 80),
+                raw_text=json.dumps(scan_res.get('medicine', {})),
+                raw_ocr_text='',
+                extracted_json=json.dumps(scan_res.get('medicine', {})),
+                quality_notes=scan_res.get('quality_report', {}).get('advisory', ''),
+                pipeline_debug=json.dumps(scan_res.get('stages', [])),
+                verification_status='PENDING_VERIFICATION'
+            )
+            db.session.add(scan)
+            db.session.flush()
+            scan_id = str(scan.id)
+
+            for f_name, ev_data in scan_res.get('evidence', {}).items():
+                ev = MedicineFieldEvidence(
+                    scan_id=scan.id,
+                    field_name=f_name,
+                    field_value=str(ev_data.get('value') or ''),
+                    raw_text=str(ev_data.get('raw_text') or ''),
+                    source=ev_data.get('source', 'ocr'),
+                    confidence=float(ev_data.get('confidence') or 0.0),
+                    bounding_box_json=json.dumps(ev_data.get('bounding_box') or {}),
+                    semantic_category=ev_data.get('semantic_category', '')
+                )
+                db.session.add(ev)
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            print(f"[API] Failed to persist scan record: {e}")
+
+    # 6. Build response strictly according to Section 24 and Section 51
+    return jsonify({
+        'success': True,
+        'scan_id': scan_id,
+        'medicine': scan_res.get('medicine', {}),
+        'evidence': scan_res.get('evidence', {}),
+        'confidence': scan_res.get('confidence_details', {'overall': scan_res.get('confidence', 0)}),
+        'verification': scan_res.get('verification', {'required': True, 'fields_needing_review': []}),
+        'verification_required': True,
+        'quality_report': scan_res.get('quality_report', {}),
+        'stages': scan_res.get('stages', []),
+        'message': scan_res.get('message', 'Packaging processed successfully')
+    })

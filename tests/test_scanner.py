@@ -122,6 +122,8 @@ def test_scanner_process_rate_limiting(auth_client):
     resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
     assert resp.status_code == 429
     assert 'rate limit' in resp.get_json()['error'].lower()
+    # Reset rate limit key so subsequent tests are not blocked
+    SecurityService.reset_rate_limits(key)
 
 def test_scanner_confirm_creates_passport_and_timeline(app, auth_client, test_user):
     """Verifies that confirming scan creates Medicine, Batch, Timeline, and links to Passport."""
@@ -185,3 +187,40 @@ def test_scan_history_user_isolation(app, auth_client, test_user):
     scans = resp.get_json()['scans']
     assert len(scans) >= 1
     assert all(s['user_id'] == test_user.id for s in scans)
+
+def test_field_evidence_persistence_and_debug_endpoints(app, auth_client, test_user):
+    """Verifies that scanning saves MedicineFieldEvidence records and debug view returns pipeline stages."""
+    buf = create_dummy_image(450, 450, fmt='JPEG')
+    data = {
+        'image': (buf, 'amoxicillin_500mg.jpg', 'image/jpeg')
+    }
+    resp = auth_client.post('/scanner/process', data=data, content_type='multipart/form-data')
+    assert resp.status_code == 200
+    res_json = resp.get_json()
+    assert res_json['success'] is True
+    scan_id = res_json['scan_id']
+    assert scan_id is not None
+
+    # Verify evidence records exist in DB
+    with app.app_context():
+        scan = ScanRecord.query.get(scan_id)
+        assert scan is not None
+        assert scan.user_id == test_user.id
+        evidences = scan.evidence_records.all()
+        assert len(evidences) >= 1
+
+    # Verify debug endpoint
+    debug_resp = auth_client.get(f"/scanner/debug/{scan_id}")
+    assert debug_resp.status_code == 200
+    debug_data = debug_resp.get_json()
+    assert debug_data['success'] is True
+    assert debug_data['scan_id'] == scan_id
+    assert 'stages' in debug_data
+    assert len(debug_data['stages']) >= 1
+
+    # Verify evidence endpoint
+    evidence_resp = auth_client.get(f"/scanner/evidence/{scan_id}")
+    assert evidence_resp.status_code == 200
+    ev_data = evidence_resp.get_json()
+    assert ev_data['success'] is True
+    assert len(ev_data['field_evidence']) >= 1

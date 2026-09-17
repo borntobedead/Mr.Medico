@@ -67,3 +67,54 @@ class BarcodeService:
             return result
             
         return result
+
+    @classmethod
+    def reconcile_with_ocr(cls, barcode_meta: Dict[str, Any], ocr_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Cross-checks barcode/QR metadata against OCR extracted data.
+        Returns reconciled values with provenance and lists any conflicts detected.
+        """
+        conflicts = []
+        reconciled = dict(ocr_data)
+
+        # Batch comparison
+        b_barcode = (barcode_meta.get('batch_number') or '').strip().upper()
+        b_ocr = (ocr_data.get('batch_number') or '').strip().upper()
+
+        if b_barcode and b_ocr:
+            if b_barcode != b_ocr:
+                conflicts.append({
+                    'field': 'batch_number',
+                    'barcode_value': b_barcode,
+                    'ocr_value': b_ocr,
+                    'message': f"Barcode batch '{b_barcode}' differs from packaging text '{b_ocr}'"
+                })
+            else:
+                reconciled['batch_number_source'] = 'barcode+ocr'
+        elif b_barcode:
+            reconciled['batch_number'] = b_barcode
+            reconciled['batch_number_source'] = 'barcode'
+
+        # Expiry comparison
+        exp_barcode = (barcode_meta.get('expiry_date') or '').strip()
+        exp_ocr = (ocr_data.get('expiry_date') or '').strip()
+
+        if exp_barcode and exp_ocr:
+            if exp_barcode != exp_ocr:
+                conflicts.append({
+                    'field': 'expiry_date',
+                    'barcode_value': exp_barcode,
+                    'ocr_value': exp_ocr,
+                    'message': f"Barcode expiry '{exp_barcode}' differs from packaging text '{exp_ocr}'"
+                })
+            else:
+                reconciled['expiry_date_source'] = 'barcode+ocr'
+        elif exp_barcode:
+            reconciled['expiry_date'] = exp_barcode
+            reconciled['expiry_date_source'] = 'barcode'
+
+        return {
+            'reconciled_data': reconciled,
+            'has_conflicts': len(conflicts) > 0,
+            'conflicts': conflicts
+        }

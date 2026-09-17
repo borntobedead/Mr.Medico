@@ -24,6 +24,11 @@
     let dragHandle = null;
     let startMousePos = { x: 0, y: 0 };
 
+    // Extraction & Bounding Box State
+    let lastScanData = null;
+    let showBoundingBoxes = true;
+    let stageInterval = null;
+
     document.addEventListener('DOMContentLoaded', () => {
         initDropZone();
         initFilePicker();
@@ -32,6 +37,7 @@
         initCropper();
         initScanEngine();
         initVerificationForm();
+        initVisualExtractionCanvas();
     });
 
     /* ==========================================================================
@@ -403,6 +409,30 @@
             });
         }
 
+        // Smart Crop Preset buttons
+        const btnPresetWhole = document.getElementById('btnPresetWholePack');
+        const btnPresetExp = document.getElementById('btnPresetExpiry');
+        const btnPresetComp = document.getElementById('btnPresetComposition');
+
+        if (btnPresetWhole) {
+            btnPresetWhole.addEventListener('click', () => {
+                cropRect = { x: canvas.width * 0.05, y: canvas.height * 0.05, w: canvas.width * 0.9, h: canvas.height * 0.9 };
+                renderCropCanvas();
+            });
+        }
+        if (btnPresetExp) {
+            btnPresetExp.addEventListener('click', () => {
+                cropRect = { x: canvas.width * 0.05, y: canvas.height * 0.52, w: canvas.width * 0.9, h: canvas.height * 0.44 };
+                renderCropCanvas();
+            });
+        }
+        if (btnPresetComp) {
+            btnPresetComp.addEventListener('click', () => {
+                cropRect = { x: canvas.width * 0.05, y: canvas.height * 0.18, w: canvas.width * 0.9, h: canvas.height * 0.55 };
+                renderCropCanvas();
+            });
+        }
+
         // Canvas mouse interactions for crop box
         canvas.addEventListener('mousedown', (e) => {
             const rect = canvas.getBoundingClientRect();
@@ -631,9 +661,40 @@
             btnScan.disabled = true;
             btnScan.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Scanning...';
         }
+
+        const stages = [
+            { step: 'Stage 1/6', title: 'Validating Packaging', desc: 'Checking image resolution, exposure, and focus...', progress: 16 },
+            { step: 'Stage 2/6', title: 'Quality & Orientation', desc: 'Normalizing orientation and generating contrast variants...', progress: 32 },
+            { step: 'Stage 3/6', title: 'Detecting Text Regions', desc: 'Running document OCR to locate text bounding boxes...', progress: 50 },
+            { step: 'Stage 4/6', title: 'Reconstructing Lines', desc: 'Grouping words by baseline alignment and spatial proximity...', progress: 68 },
+            { step: 'Stage 5/6', title: 'Semantic Classification', desc: 'Classifying medicine name, batch codes, dates, and strength...', progress: 84 },
+            { step: 'Stage 6/6', title: 'Cross-Field Validation', desc: 'Verifying date logic and scoring evidence confidence...', progress: 95 }
+        ];
+
+        let stageIdx = 0;
+        const updateStage = (s) => {
+            const counter = document.getElementById('scanStageCounter');
+            const heading = document.getElementById('scanStatusHeading');
+            const detail = document.getElementById('scanStatusDetail');
+            const bar = document.getElementById('scanProgressBar');
+            if (counter) counter.textContent = s.step;
+            if (heading) heading.textContent = s.title;
+            if (detail) detail.textContent = s.desc;
+            if (bar) bar.style.width = `${s.progress}%`;
+        };
+
+        updateStage(stages[0]);
+        if (stageInterval) clearInterval(stageInterval);
+        stageInterval = setInterval(() => {
+            stageIdx++;
+            if (stageIdx < stages.length) {
+                updateStage(stages[stageIdx]);
+            }
+        }, 1100);
     }
 
     function hideScanningProgress() {
+        if (stageInterval) clearInterval(stageInterval);
         document.getElementById('scannerLaserBar')?.classList.add('d-none');
         document.getElementById('scanStatusContainer')?.classList.add('d-none');
         const btnScan = document.getElementById('btnExecuteScan');
@@ -705,12 +766,24 @@
         setFieldValue('medGeneric', data.generic_name);
         setFieldValue('medBrand', data.brand_name);
         setFieldValue('medManufacturer', data.manufacturer);
+        setFieldValue('medMarketedBy', data.marketed_by);
         setFieldValue('medDosage', data.dosage);
         setFieldValue('medCategory', (data.category || 'tablet').toLowerCase());
         setFieldValue('medForm', data.form || 'Strip');
         setFieldValue('medBatch', data.batch_number);
         setFieldValue('medMfgDate', data.manufacturing_date);
         setFieldValue('medExpDate', data.expiry_date);
+        setFieldValue('medMrp', data.mrp);
+        setFieldValue('medPackSize', data.pack_size);
+        
+        let compText = '';
+        if (typeof data.composition === 'string') {
+            compText = data.composition;
+        } else if (Array.isArray(data.composition)) {
+            compText = data.composition.map(c => typeof c === 'object' ? `${c.ingredient || ''} ${c.strength || ''}`.trim() : c).filter(Boolean).join(', ');
+        }
+        setFieldValue('medComposition', compText);
+
         setFieldValue('medStorage', data.storage_condition || 'Store in a cool, dry place away from direct sunlight');
         setFieldValue('medQty', data.quantity || 10);
 
@@ -719,13 +792,54 @@
         setFieldValue('medScanId', res.scan_id);
 
         // Per-Field Confidence Badges & Low Confidence Highlights
-        applyFieldConfidence('confBadgeName', 'medName', confidences.name);
+        applyFieldConfidence('confBadgeName', 'medName', confidences.name || confidences.medicine_name);
         applyFieldConfidence('confBadgeGeneric', 'medGeneric', confidences.generic_name);
-        applyFieldConfidence('confBadgeDosage', 'medDosage', confidences.dosage);
+        applyFieldConfidence('confBadgeDosage', 'medDosage', confidences.dosage || confidences.strength);
         applyFieldConfidence('confBadgeCategory', 'medCategory', confidences.category);
         applyFieldConfidence('confBadgeMfg', 'medManufacturer', confidences.manufacturer);
         applyFieldConfidence('confBadgeBatch', 'medBatch', confidences.batch_number);
         applyFieldConfidence('confBadgeExpiry', 'medExpDate', confidences.expiry_date);
+        applyFieldConfidence('confBadgeMrp', 'medMrp', confidences.mrp);
+        applyFieldConfidence('confBadgePackSize', 'medPackSize', confidences.pack_size);
+
+        // Check if Expiry Date was unreadable or missing
+        const expAlert = document.getElementById('expiryUnreadableAlert');
+        if (expAlert) {
+            if (!data.expiry_date || (confidences.expiry_date && confidences.expiry_date < 60)) {
+                expAlert.classList.remove('d-none');
+            } else {
+                expAlert.classList.add('d-none');
+            }
+        }
+
+        // Render pipeline execution stages
+        const stagesBox = document.getElementById('pipelineStagesBox');
+        const stagesList = document.getElementById('pipelineStagesList');
+        const providerBadge = document.getElementById('ocrProviderBadge');
+        if (providerBadge && res.provider) {
+            providerBadge.textContent = res.provider.toUpperCase();
+        }
+        if (stagesBox && stagesList && res.stages && res.stages.length > 0) {
+            stagesBox.classList.remove('d-none');
+            stagesList.innerHTML = res.stages.map(s => `
+                <span class="badge ${s.status === 'SUCCESS' ? 'bg-success-subtle text-success' : s.status === 'FAILED' ? 'bg-danger-subtle text-danger' : 'bg-secondary-subtle text-secondary'} rounded-pill p-1 px-2 border">
+                    <i class="fas ${s.status === 'SUCCESS' ? 'fa-check' : s.status === 'FAILED' ? 'fa-times' : 'fa-circle-notch fa-spin'} me-1"></i>
+                    ${s.stage.replace(/_/g, ' ')} (${s.elapsed_ms}ms)
+                </span>
+            `).join('');
+        }
+
+        // Setup Bounding Box Canvas Overlay
+        lastScanData = res;
+        const btnToggleBBox = document.getElementById('btnToggleBBox');
+        if (btnToggleBBox && (res.text_regions?.length > 0 || Object.keys(res.field_evidence || {}).length > 0)) {
+            btnToggleBBox.classList.remove('d-none');
+            btnToggleBBox.classList.add('btn-primary');
+            btnToggleBBox.classList.remove('btn-outline-primary');
+        }
+
+        // Render bounding boxes on preview image canvas
+        setTimeout(() => renderEvidenceBoundingBoxes(), 200);
     }
 
     function setFieldValue(id, val) {
@@ -751,6 +865,130 @@
             badge.className = 'badge bg-warning-subtle text-warning rounded-pill field-conf-badge';
             input?.classList.add('field-low-confidence');
         }
+    }
+
+    /* ==========================================================================
+       9. Visual Extraction Review (Canvas Bounding Boxes)
+       ========================================================================== */
+    function initVisualExtractionCanvas() {
+        const btnToggle = document.getElementById('btnToggleBBox');
+        if (btnToggle) {
+            btnToggle.addEventListener('click', () => {
+                showBoundingBoxes = !showBoundingBoxes;
+                btnToggle.classList.toggle('btn-primary', showBoundingBoxes);
+                btnToggle.classList.toggle('btn-outline-primary', !showBoundingBoxes);
+                renderEvidenceBoundingBoxes();
+            });
+        }
+
+        // Re-scan expiry quick crop button
+        document.getElementById('btnRescanExpiry')?.addEventListener('click', () => {
+            if (currentFile && currentObjectUrl) {
+                setupCropCanvas();
+                const canvas = document.getElementById('cropCanvas');
+                if (canvas) {
+                    cropRect = { x: canvas.width * 0.05, y: canvas.height * 0.52, w: canvas.width * 0.9, h: canvas.height * 0.44 };
+                    renderCropCanvas();
+                }
+                cropperModalInstance?.show();
+            }
+        });
+
+        document.getElementById('btnUploadAnotherImage')?.addEventListener('click', () => {
+            document.getElementById('browseFileInput')?.click();
+        });
+
+        // Highlight field bounding box when focusing form inputs
+        const fieldInputMap = {
+            'medName': 'medicine_name',
+            'medGeneric': 'generic_name',
+            'medDosage': 'strength',
+            'medBatch': 'batch_number',
+            'medExpDate': 'expiry_date',
+            'medMfgDate': 'manufacturing_date',
+            'medManufacturer': 'manufacturer',
+            'medMrp': 'mrp',
+            'medPackSize': 'pack_size'
+        };
+
+        Object.entries(fieldInputMap).forEach(([inputId, fieldName]) => {
+            const el = document.getElementById(inputId);
+            if (el) {
+                el.addEventListener('focus', () => renderEvidenceBoundingBoxes(fieldName));
+                el.addEventListener('blur', () => renderEvidenceBoundingBoxes(null));
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            if (lastScanData) renderEvidenceBoundingBoxes();
+        });
+    }
+
+    function renderEvidenceBoundingBoxes(highlightFieldName = null) {
+        const canvas = document.getElementById('evidenceCanvas');
+        const img = document.getElementById('imagePreviewElement');
+        if (!canvas || !img || !lastScanData) return;
+
+        const rect = img.getBoundingClientRect();
+        canvas.width = rect.width || img.clientWidth || 340;
+        canvas.height = rect.height || img.clientHeight || 240;
+
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!showBoundingBoxes) return;
+
+        const evidenceMap = lastScanData.field_evidence || {};
+        const regions = lastScanData.text_regions || [];
+
+        // 1. Draw all OCR text regions lightly
+        regions.forEach(r => {
+            const b = r.bounding_box;
+            if (!b) return;
+            const rx = b.x * canvas.width;
+            const ry = b.y * canvas.height;
+            const rw = b.width * canvas.width;
+            const rh = b.height * canvas.height;
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(rx, ry, rw, rh);
+        });
+
+        // 2. Draw semantic field evidence boxes with color coding
+        Object.entries(evidenceMap).forEach(([fName, ev]) => {
+            if (!ev || !ev.bounding_box || !ev.value) return;
+            const b = ev.bounding_box;
+            const rx = b.x * canvas.width;
+            const ry = b.y * canvas.height;
+            const rw = b.width * canvas.width;
+            const rh = b.height * canvas.height;
+
+            const isHighlighted = highlightFieldName && (highlightFieldName === fName);
+            const conf = ev.confidence || 0.5;
+
+            // Colors: High (green), Medium (amber), Low (red), Highlight (blue)
+            const color = isHighlighted ? '#3B82F6' : (conf >= 0.8 ? '#10B981' : conf >= 0.6 ? '#F59E0B' : '#EF4444');
+            const bgColor = isHighlighted ? 'rgba(59, 130, 246, 0.3)' : (conf >= 0.8 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)');
+
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(rx, ry, rw, rh);
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = isHighlighted ? 3 : 1.8;
+            ctx.strokeRect(rx, ry, rw, rh);
+
+            // Label tag above the box
+            ctx.font = 'bold 9px system-ui, -apple-system, sans-serif';
+            const labelText = `${fName.replace(/_/g, ' ').toUpperCase()}`;
+            const textWidth = ctx.measureText(labelText).width;
+            const tagY = Math.max(12, ry);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+            ctx.fillRect(rx, tagY - 12, textWidth + 6, 12);
+            ctx.fillStyle = color;
+            ctx.fillText(labelText, rx + 3, tagY - 3);
+        });
     }
 
 })();

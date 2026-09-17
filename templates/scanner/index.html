@@ -79,22 +79,33 @@
 
             <!-- State 2: Image Preview Card (IMAGE_SELECTED) -->
             <div id="imagePreviewContainer" class="d-none">
-                <div class="position-relative bg-dark rounded-4 overflow-hidden mb-3 text-center" style="max-height: 320px;">
-                    <img id="imagePreviewElement" class="img-fluid rounded-4 object-fit-contain w-100" style="max-height: 320px;" alt="Medicine Preview">
+                <div class="position-relative bg-dark rounded-4 overflow-hidden mb-3 text-center" style="max-height: 340px; min-height: 200px;">
+                    <img id="imagePreviewElement" class="img-fluid rounded-4 object-fit-contain w-100" style="max-height: 340px;" alt="Medicine Preview">
+                    <canvas id="evidenceCanvas" class="position-absolute top-0 start-0 w-100 h-100" style="z-index: 10; pointer-events: none;"></canvas>
                     
                     <!-- Scanner Laser Overlay (Active during SCANNING state) -->
                     <div id="scannerLaserBar" class="scanner-laser d-none"></div>
                 </div>
 
-                <!-- File Metadata Badge -->
+                <!-- Multi-image strip for front/back package captures -->
+                <div id="multiImageStrip" class="d-flex gap-2 mb-3 overflow-x-auto pb-1 d-none">
+                    <div class="small fw-semibold text-muted text-uppercase align-self-center me-1" style="font-size: 0.7rem;">Angles:</div>
+                </div>
+
+                <!-- File Metadata Badge & Bounding Box Toggle -->
                 <div class="d-flex align-items-center justify-content-between p-2 px-3 bg-light-subtle rounded-3 border mb-3">
                     <div class="overflow-hidden me-2">
                         <div class="fw-bold text-truncate small" id="previewFileName">medicine_pack.jpg</div>
                         <div class="text-muted small" style="font-size: 0.75rem;" id="previewFileSize">1.8 MB</div>
                     </div>
-                    <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 small">
-                        <i class="fas fa-check-circle me-1"></i> Ready
-                    </span>
+                    <div class="d-flex gap-1 align-items-center">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0 d-none" id="btnToggleBBox" style="font-size: 0.75rem;">
+                            <i class="fas fa-vector-square me-1"></i> Bounding Boxes
+                        </button>
+                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 small" id="scanReadyBadge">
+                            <i class="fas fa-check-circle me-1"></i> Ready
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Quality Advisory Alert (if lighting or resolution warning detected) -->
@@ -103,26 +114,32 @@
                     <span id="qualityWarningText"></span>
                 </div>
 
-                <!-- Scanning Progress Animation / States -->
+                <!-- Scanning Progress Animation / Stages -->
                 <div id="scanStatusContainer" class="p-3 bg-primary-subtle text-primary rounded-3 mb-3 d-none">
-                    <div class="d-flex align-items-center mb-2">
-                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                        <span class="fw-bold small" id="scanStatusHeading">Analyzing packaging...</span>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center">
+                            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                            <span class="fw-bold small" id="scanStatusHeading">Analyzing packaging...</span>
+                        </div>
+                        <span class="badge bg-primary rounded-pill small" id="scanStageCounter">Stage 1/6</span>
                     </div>
-                    <div class="progress rounded-pill" style="height: 6px;">
-                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 100%;"></div>
+                    <div class="progress rounded-pill mb-2" style="height: 6px;">
+                        <div id="scanProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 20%;"></div>
                     </div>
-                    <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="scanStatusDetail">Reading labels and checking for barcode/expiry...</div>
+                    <div class="small text-muted" style="font-size: 0.75rem;" id="scanStatusDetail">Validating image resolution and lighting quality...</div>
                 </div>
 
                 <!-- Action Controls Bar -->
                 <div class="d-flex gap-2 flex-wrap justify-content-between">
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 flex-wrap">
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="btnChangeImage">
                             <i class="fas fa-sync-alt me-1"></i> Change
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="btnOpenCropper">
                             <i class="fas fa-crop me-1"></i> Crop
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="btnAddAngle">
+                            <i class="fas fa-plus me-1"></i> Add Angle
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" id="btnRemoveImage">
                             <i class="fas fa-trash-alt"></i>
@@ -218,6 +235,32 @@
                 </div>
             </div>
 
+            <!-- Missing / Unreadable Expiry Alert (Part 17 & 30 requirement) -->
+            <div id="expiryUnreadableAlert" class="alert alert-danger border-danger d-flex align-items-start rounded-3 mb-4 d-none" role="alert">
+                <i class="fas fa-calendar-times fa-2x me-3 text-danger mt-1"></i>
+                <div class="small">
+                    <strong>⚠️ Expiry Date Not Reliably Readable:</strong>
+                    <div class="text-muted mt-1">The printed expiry date is too small, faint, or partially obscured. Please upload a closer image or crop specifically around the printed expiry and batch code area.</div>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" id="btnRescanExpiry">
+                            <i class="fas fa-crop me-1"></i> Crop Expiry Area
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnUploadAnotherImage">
+                            <i class="fas fa-camera me-1"></i> Upload Closer Photo
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pipeline Execution Stages (Part 43 & 45) -->
+            <div id="pipelineStagesBox" class="p-3 bg-light-subtle rounded-3 border mb-4 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.7rem;"><i class="fas fa-stream me-1 text-primary"></i> Multi-Stage Analysis Stages</span>
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" id="ocrProviderBadge" style="font-size: 0.7rem;">Google Vision + Gemini</span>
+                </div>
+                <div id="pipelineStagesList" class="d-flex flex-wrap gap-1 small" style="font-size: 0.75rem;"></div>
+            </div>
+
             <h5 class="fw-bold mb-3"><i class="fas fa-clipboard-check text-success me-2"></i> Verified Medicine Details</h5>
 
             <!-- The Verification Form -->
@@ -300,6 +343,31 @@
                             <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeExpiry"></span>
                         </div>
                         <input type="date" name="expiry_date" id="medExpDate" class="form-control" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Max Retail Price (MRP)</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgeMrp"></span>
+                        </div>
+                        <input type="text" name="mrp" id="medMrp" class="form-control" placeholder="e.g. ₹32.50">
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="form-label fw-semibold small mb-1">Pack Size</label>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill field-conf-badge" id="confBadgePackSize"></span>
+                        </div>
+                        <input type="text" name="pack_size" id="medPackSize" class="form-control" placeholder="e.g. 10 Tablets">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small mb-1">Marketed By</label>
+                        <input type="text" name="marketed_by" id="medMarketedBy" class="form-control" placeholder="e.g. Micro Labs Ltd">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small mb-1">Active Composition</label>
+                        <input type="text" name="composition" id="medComposition" class="form-control" placeholder="e.g. Paracetamol IP 650 mg">
                     </div>
                 </div>
 
@@ -392,7 +460,19 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3 text-center bg-dark rounded-bottom">
-                <p class="small text-white-50 mb-2">Drag the corner handles to frame the medicine name, batch, or expiry text:</p>
+                <!-- Smart Crop Presets (Part 31 requirement) -->
+                <div class="d-flex justify-content-center gap-2 mb-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" id="btnPresetWholePack">
+                        <i class="fas fa-box me-1"></i> Whole Package
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" id="btnPresetExpiry">
+                        <i class="fas fa-calendar-alt me-1"></i> Batch & Expiry
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3" id="btnPresetComposition">
+                        <i class="fas fa-flask me-1"></i> Composition Area
+                    </button>
+                </div>
+                <p class="small text-white-50 mb-2">Drag the corner handles or select a preset above to focus on specific text:</p>
                 <div class="position-relative d-inline-block overflow-hidden" id="cropperContainer" style="max-width: 100%; max-height: 420px;">
                     <canvas id="cropCanvas" class="img-fluid rounded-3 shadow"></canvas>
                 </div>

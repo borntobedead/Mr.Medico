@@ -47,6 +47,18 @@ class Config:
     # AI & OCR API configuration
     GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
     
+    # OCR Provider configuration
+    # Supported: 'google' (Cloud Vision), 'gemini' (Vision LLM), 'paddle' (self-hosted only)
+    OCR_PROVIDER = os.environ.get('OCR_PROVIDER', 'google')
+    GOOGLE_VISION_API_KEY = os.environ.get('GOOGLE_VISION_API_KEY', '')
+    
+    # Scanner pipeline configuration
+    SCANNER_DEBUG = os.environ.get('SCANNER_DEBUG', '').lower() == 'true'
+    CONFIDENCE_HIGH_THRESHOLD = int(os.environ.get('CONFIDENCE_HIGH_THRESHOLD', 90))
+    CONFIDENCE_MEDIUM_THRESHOLD = int(os.environ.get('CONFIDENCE_MEDIUM_THRESHOLD', 70))
+    SCANNER_MAX_RETRY_PASSES = int(os.environ.get('SCANNER_MAX_RETRY_PASSES', 2))
+    SCANNER_SMALL_TEXT_THRESHOLD = float(os.environ.get('SCANNER_SMALL_TEXT_THRESHOLD', 0.02))
+    
     # Notification thresholds (days before expiry)
     NOTIFICATION_THRESHOLDS = [30, 7, 1, 0]
 

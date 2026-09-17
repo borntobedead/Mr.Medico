@@ -18,6 +18,10 @@ from services.barcode_service import BarcodeService
 from services.image_preprocessor import ImagePreprocessor
 from services.security_service import SecurityService
 
+from models.field_evidence import MedicineFieldEvidence
+from services.scan_orchestrator import ScanOrchestrator
+from services.image_preprocessing_service import ImagePreprocessingService
+
 scanner_bp = Blueprint('scanner', __name__)
 
 @scanner_bp.route('/scanner')
@@ -27,22 +31,25 @@ def index():
     categories = ['tablet', 'capsule', 'syrup', 'injection', 'cream', 'drops', 'inhaler', 'ointment', 'gel', 'powder', 'other']
     recent_scans = ScanRecord.query.filter_by(user_id=current_user.id).order_by(ScanRecord.created_at.desc()).limit(6).all()
     max_mb = int(current_app.config.get('MAX_CONTENT_LENGTH', 10 * 1024 * 1024) / (1024 * 1024))
+    ocr_provider = current_app.config.get('OCR_PROVIDER', 'google')
+    debug_enabled = current_app.config.get('SCANNER_DEBUG', False)
     
     return render_template(
         'scanner/index.html',
         family_members=family_members,
         categories=categories,
         recent_scans=recent_scans,
-        max_file_size_mb=max_mb
+        max_file_size_mb=max_mb,
+        ocr_provider=ocr_provider,
+        debug_enabled=debug_enabled
     )
 
 @scanner_bp.route('/scanner/process', methods=['POST'])
 @login_required
 def process_scan():
     """
-    Processes uploaded file, camera capture, or pasted clipboard image.
-    Performs rate limiting, strict MIME/dimension validation, non-destructive preprocessing,
-    barcode check, and OCR extraction with per-field confidence scoring.
+    Processes uploaded file, camera capture, or pasted clipboard image using
+    the professional multi-stage ScanOrchestrator pipeline.
     """
     # 1. Sliding-window rate limit (20 scans per minute per client IP)
     client_ip = request.remote_addr or '127.0.0.1'
@@ -58,6 +65,8 @@ def process_scan():
     saved_image_path = None
     web_image_path = None
     scan_source = 'FILE_UPLOAD'
+    scan_session_id = request.form.get('scan_session_id') or str(uuid.uuid4())
+    barcode_hint = request.form.get('barcode_hint')
 
     # Check 1: Multipart File Upload
     if 'image' in request.files and request.files['image'].filename:
@@ -109,13 +118,12 @@ def process_scan():
             'error': 'No image provided. Please drop an image, browse a file, capture from camera, or paste from clipboard.'
         }), 400
 
-    # 2. Strict Backend Image Validation (Format, Size, Dimensions, Corruption)
+    # 2. Strict Backend Image Validation
     max_size = current_app.config.get('MAX_CONTENT_LENGTH', 10 * 1024 * 1024)
     min_dim = current_app.config.get('SCANNER_MIN_DIMENSION', 300)
     
-    validation = ImagePreprocessor.validate_image_file(saved_image_path, max_size_bytes=max_size, min_dimension=min_dim)
+    validation = ImagePreprocessingService.validate_image_file(saved_image_path, max_size_bytes=max_size, min_dimension=min_dim)
     if not validation['valid']:
-        # Clean up rejected file immediately
         try:
             if os.path.exists(saved_image_path):
                 os.remove(saved_image_path)
@@ -123,48 +131,77 @@ def process_scan():
             pass
         return jsonify({'success': False, 'error': validation['error']}), 400
 
-    # 3. Image Preprocessing (Orientation, Bounded Resizing, Contrast Enhancement, Sharpening)
-    preprocessed_path, quality_report = ImagePreprocessor.preprocess_medicine_image(saved_image_path)
+    # 3. Execute Multi-Stage Scan Orchestrator
+    provider = current_app.config.get('OCR_PROVIDER', 'google')
+    gv_key = current_app.config.get('GOOGLE_VISION_API_KEY', '')
+    gemini_key = current_app.config.get('GEMINI_API_KEY', '')
+    debug_mode = current_app.config.get('SCANNER_DEBUG', False)
+    original_name = None
+    if 'image' in request.files and request.files['image'].filename:
+        original_name = request.files['image'].filename
 
-    # 4. OCR Extraction
-    api_key = current_app.config.get('GEMINI_API_KEY', '')
-    ocr_result = OCRService.extract_medicine_info(preprocessed_path, api_key=api_key)
+    scan_result = ScanOrchestrator.run_medicine_scan(
+        image_input=saved_image_path,
+        provider_name=provider,
+        api_key=gemini_key,
+        google_vision_key=gv_key,
+        gemini_api_key=gemini_key,
+        barcode_hint=barcode_hint,
+        filename_hint=original_name,
+        debug_mode=debug_mode
+    )
 
-    # 5. Record in ScanRecord model
+    if not scan_result.get('success'):
+        return jsonify(scan_result), 400
+
+    # 4. Record ScanRecord & MedicineFieldEvidence
     scan_id = None
     try:
         scan = ScanRecord(
             user_id=current_user.id,
+            scan_session_id=scan_session_id,
+            ocr_provider=scan_result.get('provider', provider),
             scan_type=scan_source,
-            confidence_score=ocr_result.get('confidence', 75),
-            raw_text=json.dumps(ocr_result.get('extracted_data', {})),
-            extracted_json=json.dumps(ocr_result.get('extracted_data', {})),
-            quality_notes=quality_report.get('advisory', ''),
+            confidence_score=scan_result.get('confidence', 75),
+            raw_text=json.dumps(scan_result.get('extracted_data', {})),
+            raw_ocr_text=scan_result.get('debug_trace', {}).get('raw_ocr_text', ''),
+            extracted_json=json.dumps(scan_result.get('extracted_data', {})),
+            quality_notes=scan_result.get('quality_report', {}).get('advisory', ''),
+            pipeline_debug=json.dumps(scan_result.get('stages', [])),
             image_path=web_image_path,
             verification_status='PENDING_VERIFICATION'
         )
         db.session.add(scan)
-        db.session.commit()
+        db.session.flush()
         scan_id = scan.id
+
+        # Persist field-level evidence
+        evidence_map = scan_result.get('field_evidence', {})
+        for f_name, ev_data in evidence_map.items():
+            ev = MedicineFieldEvidence(
+                scan_id=scan.id,
+                field_name=f_name,
+                field_value=str(ev_data.get('value') or ''),
+                raw_text=str(ev_data.get('raw_text') or ''),
+                source=ev_data.get('source', 'ocr'),
+                confidence=float(ev_data.get('confidence') or 0.0),
+                bounding_box_json=json.dumps(ev_data.get('bounding_box') or {}),
+                semantic_category=ev_data.get('semantic_category', '')
+            )
+            db.session.add(ev)
+
+        db.session.commit()
     except Exception as e:
         db.session.rollback()
-        print(f"[Scanner] Failed to save scan record: {e}")
+        print(f"[Scanner] Failed to save scan and evidence records: {e}")
 
-    # Attach metadata to response
-    response_data = {
-        'success': True,
-        'scan_id': scan_id,
-        'source': ocr_result.get('source', scan_source),
-        'extracted_data': ocr_result.get('extracted_data', {}),
-        'confidence': ocr_result.get('confidence', 75),
-        'field_confidences': ocr_result.get('field_confidences', {}),
-        'quality_report': quality_report,
-        'image_path': web_image_path,
-        'needs_verification': True,
-        'message': ocr_result.get('message', 'Please verify the extracted information against the physical package.')
-    }
+    # Attach response metadata
+    scan_result['scan_id'] = scan_id
+    scan_result['scan_session_id'] = scan_session_id
+    scan_result['image_path'] = web_image_path
+    scan_result['source'] = scan_source
 
-    return jsonify(response_data)
+    return jsonify(scan_result)
 
 @scanner_bp.route('/scanner/confirm', methods=['POST'])
 @login_required
@@ -324,4 +361,43 @@ def process_barcode():
         },
         'needs_verification': True,
         'message': f"Barcode ({parsed.get('format')}) scanned with {parsed.get('confidence')}% confidence. Please verify details."
+    })
+
+@scanner_bp.route('/scanner/debug/<int:scan_id>')
+@login_required
+def get_scan_debug(scan_id: int):
+    """Developer debug view providing end-to-end pipeline traces."""
+    scan = ScanRecord.query.filter_by(id=scan_id, user_id=current_user.id).first_or_404()
+    
+    stages = []
+    if scan.pipeline_debug:
+        try:
+            stages = json.loads(scan.pipeline_debug)
+        except Exception:
+            stages = []
+
+    evidences = [ev.to_dict() for ev in scan.evidence_records.all()]
+
+    return jsonify({
+        'success': True,
+        'scan_id': scan.id,
+        'ocr_provider': scan.ocr_provider,
+        'confidence_score': scan.confidence_score,
+        'quality_notes': scan.quality_notes,
+        'stages': stages,
+        'field_evidence': evidences,
+        'raw_ocr_text': scan.raw_ocr_text or ''
+    })
+
+@scanner_bp.route('/scanner/evidence/<int:scan_id>')
+@login_required
+def get_scan_evidence(scan_id: int):
+    """Returns field evidence records with bounding boxes for visual verification."""
+    scan = ScanRecord.query.filter_by(id=scan_id, user_id=current_user.id).first_or_404()
+    evidences = [ev.to_dict() for ev in scan.evidence_records.all()]
+    return jsonify({
+        'success': True,
+        'scan_id': scan.id,
+        'image_path': scan.image_path,
+        'field_evidence': evidences
     })

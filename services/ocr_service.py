@@ -21,6 +21,30 @@ class OCRService:
                 'confidence': 0,
                 'field_confidences': {}
             }
+
+        # Use the ScanOrchestrator for the full multi-stage pipeline
+        try:
+            from services.scan_orchestrator import ScanOrchestrator
+            from flask import current_app
+            provider = 'google'
+            gv_key = ''
+            try:
+                provider = current_app.config.get('OCR_PROVIDER', 'google')
+                gv_key = current_app.config.get('GOOGLE_VISION_API_KEY', '')
+            except Exception:
+                pass
+
+            orch_res = ScanOrchestrator.run_medicine_scan(
+                image_input=image_path,
+                provider_name=provider,
+                api_key=api_key,
+                google_vision_key=gv_key,
+                gemini_api_key=api_key
+            )
+            if orch_res.get('success'):
+                return orch_res
+        except Exception as e:
+            print(f"[OCRService] ScanOrchestrator delegation note: {e}")
             
         # Attempt Gemini Vision extraction if API key is provided
         if api_key:
@@ -39,7 +63,6 @@ class OCRService:
                         'message': f'Extracted via Vision AI ({conf}% overall confidence). Please verify before saving.'
                     }
             except Exception as e:
-                # Log error and fall back to local parsing
                 print(f"[OCRService] Gemini Vision extraction error: {e}")
                 
         # Local Fallback: Basic OCR or heuristic parser

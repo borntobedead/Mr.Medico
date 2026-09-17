@@ -95,10 +95,10 @@ class MedicineParser:
                 
         extracted['name'] = candidate_name if candidate_name else (lines[0] if lines else 'Scanned Medicine')
         
-        # Set default expiry date if parsing couldn't find one (1 year from today for safety/demo)
+        # Keep expiry_date as None if parsing couldn't find a reliable date.
+        # NEVER invent or guess a default expiry date.
         if not extracted['expiry_date']:
-            today = date.today()
-            extracted['expiry_date'] = today.replace(year=today.year + 1).strftime('%Y-%m-%d')
+            extracted['expiry_date'] = None
             
         return extracted
         

@@ -48,6 +48,14 @@ class SecurityService:
         return False
 
     @classmethod
+    def reset_rate_limits(cls, key: str = None):
+        """Clears the in-memory rate limiting queue for a key or globally."""
+        if key:
+            cls._rate_limits.pop(key, None)
+        else:
+            cls._rate_limits.clear()
+
+    @classmethod
     def check_rate_limit(cls, key: str, limit: int = 60, window_seconds: int = 60) -> bool:
         """Returns True if request is allowed, False if rate limited."""
         return not cls.is_rate_limited(key, max_requests=limit, window_seconds=window_seconds)

@@ -182,29 +182,49 @@ class ScanOrchestrator:
         # STAGE 6: Primary OCR Pass with Session Cache (Section 53)
         # -------------------------------------------------------------
         enhanced_bytes = ImagePreprocessingService.image_to_bytes(variants['enhanced'])
-        cache_key = ScanSessionCache.get_key(enhanced_bytes, provider_name, rotation=rotation_angle)
+        active_provider = provider_name
+        cache_key = ScanSessionCache.get_key(enhanced_bytes, active_provider, rotation=rotation_angle)
         cached_entry = ScanSessionCache.get(cache_key)
 
         if cached_entry:
             log_stage('PRIMARY_OCR', 'CACHE_HIT', f"Reusing cached OCR results for session hash {cache_key[:12]}")
             ocr_result: OCRResult = cached_entry['ocr_result']
         else:
-            log_stage('PRIMARY_OCR', 'RUNNING', f"Invoking provider '{provider_name}'")
-            # Determine credentials
-            ocr_key = google_vision_key if provider_name == 'google' else (gemini_api_key or api_key)
+            ocr_key = google_vision_key if active_provider == 'google' else (gemini_api_key or api_key)
+
+            # Auto-route to Gemini OCR directly if Google Vision is selected but its key is missing
+            if active_provider == 'google' and not ocr_key and (gemini_api_key or api_key):
+                active_provider = 'gemini'
+                ocr_key = gemini_api_key or api_key
+                log_stage('PRIMARY_OCR', 'RUNNING', "Google Vision key not configured; routing directly to Gemini OCR")
+            else:
+                log_stage('PRIMARY_OCR', 'RUNNING', f"Invoking provider '{active_provider}'")
+
             try:
-                provider = get_ocr_provider(provider_name, api_key=ocr_key)
+                provider = get_ocr_provider(active_provider, api_key=ocr_key)
                 ocr_result = provider.extract_text_regions(enhanced_bytes)
             except Exception as e:
-                # Fallback to Gemini if Google Vision fails or key is missing
-                print(f"[ScanOrchestrator] Provider '{provider_name}' failed: {e}. Attempting Gemini OCR fallback.")
-                provider = get_ocr_provider('gemini', api_key=gemini_api_key or api_key)
-                ocr_result = provider.extract_text_regions(enhanced_bytes)
+                print(f"[ScanOrchestrator] Provider '{active_provider}' exception: {e}")
+                ocr_result = OCRResult(full_text="", provider_name=active_provider, error=str(e))
+
+            # If primary provider failed or produced 0 text regions, fallback to Gemini OCR if credentials exist
+            if (not ocr_result.success or len(ocr_result.text_regions) == 0) and active_provider != 'gemini':
+                fallback_key = gemini_api_key or api_key
+                if fallback_key:
+                    print(f"[ScanOrchestrator] Provider '{active_provider}' failed ({ocr_result.error or 'no text'}). Attempting Gemini OCR fallback.")
+                    try:
+                        gem_provider = get_ocr_provider('gemini', api_key=fallback_key)
+                        fallback_result = gem_provider.extract_text_regions(enhanced_bytes)
+                        if fallback_result.success and len(fallback_result.text_regions) > 0:
+                            ocr_result = fallback_result
+                            active_provider = 'gemini'
+                    except Exception as ge:
+                        print(f"[ScanOrchestrator] Gemini OCR fallback failed: {ge}")
 
             if not ocr_result.success:
                 log_stage('PRIMARY_OCR', 'FAILED', ocr_result.error or 'No text regions detected')
             else:
-                log_stage('PRIMARY_OCR', 'SUCCESS', f"Found {len(ocr_result.text_regions)} word regions")
+                log_stage('PRIMARY_OCR', 'SUCCESS', f"Found {len(ocr_result.text_regions)} word regions ({active_provider})")
                 ScanSessionCache.put(cache_key, {'ocr_result': ocr_result})
 
         # -------------------------------------------------------------
@@ -218,7 +238,7 @@ class ScanOrchestrator:
         # STAGE 8: Multi-Scale Region Refinement (Small / Faint Text)
         # -------------------------------------------------------------
         small_regions = TextRegionService.find_small_text_regions(lines, small_threshold=0.035, low_confidence_threshold=0.7)
-        if small_regions and provider_name == 'google' and google_vision_key:
+        if small_regions and active_provider == 'google' and google_vision_key:
             log_stage('MULTI_SCALE_OCR', 'RUNNING', f"Upscaling {len(small_regions[:3])} small text regions for re-OCR")
             for sr in small_regions[:3]:
                 cropped_pil = ImagePreprocessingService.crop_and_upscale_region(variants['original'], sr.bounding_box, scale_factor=2.5)
@@ -311,7 +331,7 @@ class ScanOrchestrator:
             'lines': [l.to_dict() for l in lines[:30]],
             'fields_needing_review': fields_needing_review,
             'needs_verification': True,
-            'provider': ocr_result.provider_name or provider_name,
+            'provider': ocr_result.provider_name or active_provider,
             'stages': stages_log,
             'message': f"Packaging scanned with {int(overall_conf * 100)}% confidence." +
                        (f" ⚠️ {len(fields_needing_review)} field(s) need verification." if fields_needing_review else "")

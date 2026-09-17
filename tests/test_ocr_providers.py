@@ -91,3 +91,51 @@ def test_google_vision_ocr_mock_parsing():
         assert res.text_regions[0].confidence == 0.98
         assert res.text_regions[0].bounding_box.x == 0.1
         assert res.text_regions[1].text == "650"
+
+
+def test_scan_orchestrator_auto_fallback_to_gemini():
+    """Verifies that ScanOrchestrator falls back from Google Vision to Gemini OCR seamlessly."""
+    from PIL import Image
+    import io
+    from services.scan_orchestrator import ScanOrchestrator
+
+    img = Image.new('RGB', (400, 400), color=(255, 255, 255))
+    buf = io.BytesIO()
+    img.save(buf, format='JPEG')
+    img_bytes = buf.getvalue()
+
+    gemini_mock_result = OCRResult(
+        full_text="Paracetamol 500 mg",
+        provider_name="gemini_ocr",
+        text_regions=[
+            TextRegion(text="Paracetamol", bounding_box=BoundingBox(0.1, 0.2, 0.4, 0.1), confidence=0.95),
+            TextRegion(text="500", bounding_box=BoundingBox(0.5, 0.2, 0.15, 0.1), confidence=0.95),
+            TextRegion(text="mg", bounding_box=BoundingBox(0.7, 0.2, 0.1, 0.1), confidence=0.95),
+        ]
+    )
+
+    with patch('services.ocr.gemini_ocr.GeminiOCR.extract_text_regions', return_value=gemini_mock_result):
+        # Scenario A: Google Vision requested with no key, but gemini_api_key provided
+        res = ScanOrchestrator.run_medicine_scan(
+            image_input=img_bytes,
+            provider_name='google',
+            google_vision_key='',
+            gemini_api_key='fake_gemini_key'
+        )
+        assert res['success'] is True
+        assert res['provider'] == 'gemini_ocr'
+        assert 'Paracetamol' in str(res['extracted_data'].get('medicine_name') or res['extracted_data'].get('generic_name'))
+
+        # Scenario B: Google Vision key present but OCR returns failure
+        gv_fail_result = OCRResult(full_text="", provider_name="google_vision", error="Rate limit or backend error")
+        with patch('services.ocr.google_vision.GoogleVisionOCR.extract_text_regions', return_value=gv_fail_result):
+            res_fail = ScanOrchestrator.run_medicine_scan(
+                image_input=img_bytes,
+                provider_name='google',
+                google_vision_key='some_key',
+                gemini_api_key='fake_gemini_key'
+            )
+            assert res_fail['success'] is True
+            assert res_fail['provider'] == 'gemini_ocr'
+            assert 'Paracetamol' in str(res_fail['extracted_data'].get('medicine_name') or res_fail['extracted_data'].get('generic_name'))
+

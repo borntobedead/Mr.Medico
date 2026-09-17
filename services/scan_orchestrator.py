@@ -13,7 +13,10 @@ from collections import OrderedDict
 from typing import Dict, Any, Optional, List, Union
 from PIL import Image
 from services.ocr import get_ocr_provider
-from services.ocr.base import OCRResult, MedicineExtractionResult, FieldEvidence, BoundingBox, TextRegion
+from services.ocr.base import (
+    OCRResult, MedicineExtractionResult, FieldEvidence, BoundingBox, TextRegion,
+    TechnicalFileMetadata, ScanInput, assert_medical_field_provenance
+)
 from services.image_preprocessing_service import ImagePreprocessingService
 from services.text_region_service import TextRegionService
 from services.medicine_extraction_service import MedicineExtractionService
@@ -58,14 +61,15 @@ class ScanOrchestrator:
     @classmethod
     def run_medicine_scan(
         cls,
-        image_input: Union[str, bytes],
+        image_input: Union[str, bytes, ScanInput],
         provider_name: str = 'google',
         api_key: str = '',
         google_vision_key: str = '',
         gemini_api_key: str = '',
         barcode_hint: Optional[str] = None,
         rotation_angle: int = 0,
-        debug_mode: bool = False
+        debug_mode: bool = False,
+        file_metadata: Optional[Union[TechnicalFileMetadata, Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """
         Executes the professional multi-stage medicine packaging extraction pipeline.
@@ -74,6 +78,32 @@ class ScanOrchestrator:
         """
         stages_log = []
         t0 = time.time()
+
+        # Disentangle ScanInput if provided
+        raw_image: Union[str, bytes] = image_input
+        file_meta_dict: Dict[str, Any] = {}
+
+        if isinstance(image_input, ScanInput):
+            raw_image = image_input.image_bytes
+            if image_input.metadata:
+                file_meta_dict = image_input.metadata.to_dict()
+            if not barcode_hint and image_input.barcode_hint:
+                barcode_hint = image_input.barcode_hint
+            if not rotation_angle and image_input.rotation_angle:
+                rotation_angle = image_input.rotation_angle
+        elif isinstance(file_metadata, TechnicalFileMetadata):
+            file_meta_dict = file_metadata.to_dict()
+        elif isinstance(file_metadata, dict):
+            file_meta_dict = dict(file_metadata)
+        elif isinstance(image_input, str):
+            file_meta_dict = {
+                'filename': os.path.basename(image_input),
+                'storage_path': image_input,
+                'upload_source': 'FILE_UPLOAD'
+            }
+
+        safe_filename = file_meta_dict.get('filename') or 'unnamed_image'
+        print(f"[ScanOrchestrator] SCAN_REQUEST: provider={provider_name}, source={file_meta_dict.get('upload_source', 'UNKNOWN')}, filename_meta='{safe_filename}'")
 
         def log_stage(name: str, status: str, details: str = ''):
             stages_log.append({
@@ -87,7 +117,7 @@ class ScanOrchestrator:
         # STAGE 1: Image Validation
         # -------------------------------------------------------------
         log_stage('IMAGE_VALIDATION', 'RUNNING', 'Checking format, dimensions, corruption')
-        val_res = ImagePreprocessingService.validate_image_file(image_input)
+        val_res = ImagePreprocessingService.validate_image_file(raw_image)
         if not val_res['valid']:
             log_stage('IMAGE_VALIDATION', 'FAILED', val_res['error'])
             return {
@@ -98,7 +128,7 @@ class ScanOrchestrator:
         log_stage('IMAGE_VALIDATION', 'SUCCESS', f"Dimensions: {val_res['dimensions']}, Format: {val_res['format']}")
 
         # Load into PIL
-        raw_pil = ImagePreprocessingService.load_image(image_input)
+        raw_pil = ImagePreprocessingService.load_image(raw_image)
 
         # -------------------------------------------------------------
         # STAGE 2: Quality Assessment
@@ -234,6 +264,12 @@ class ScanOrchestrator:
         extraction_res.fields_needing_review = fields_needing_review
         log_stage('CONFIDENCE_SCORING', 'SUCCESS', f"Overall score: {int(overall_conf * 100)}%, Review needed: {len(fields_needing_review)}")
 
+        # Sanitize extraction_res against technical identifiers and invalid provenance
+        from services.medicine_field_validator import MedicineFieldValidator
+        MedicineFieldValidator.sanitize_medicine_extraction_result(extraction_res)
+
+        all_evidences = extraction_res.all_field_evidences()
+
         # Build final structured output dictionary
         extracted_dict = {}
         field_confs = {}
@@ -245,7 +281,6 @@ class ScanOrchestrator:
             field_evidences_dict[ev.field_name] = ev.to_dict()
 
         # Sanitize against technical identifiers and remove hardcoded defaults
-        from services.medicine_field_validator import MedicineFieldValidator
         extracted_dict = MedicineFieldValidator.sanitize_extraction_dict(extracted_dict)
 
         extracted_dict['name'] = extracted_dict.get('medicine_name')
@@ -255,12 +290,9 @@ class ScanOrchestrator:
         extracted_dict['quantity'] = None
 
         structured = extraction_res.to_structured_dict()
-        file_meta = {}
-        if isinstance(image_input, str):
-            file_meta = {
-                'original_filename': os.path.basename(image_input),
-                'storage_path': image_input
-            }
+        file_meta = file_meta_dict
+
+        print(f"[ScanOrchestrator] SCAN_COMPLETED: overall_conf={int(overall_conf * 100)}%, med_name='{extracted_dict.get('medicine_name')}', review_needed={len(fields_needing_review)}")
 
         response = {
             'success': True,

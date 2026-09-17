@@ -3,6 +3,7 @@ import re
 import uuid
 import base64
 import json
+import time
 from datetime import datetime
 from flask import Blueprint, render_template, request, jsonify, current_app, redirect, url_for, flash
 from flask_login import login_required, current_user
@@ -141,6 +142,15 @@ def process_scan():
     if 'image' in request.files and request.files['image'].filename:
         original_name = request.files['image'].filename
 
+    from services.ocr.base import TechnicalFileMetadata
+    tech_metadata = TechnicalFileMetadata(
+        filename=original_name or os.path.basename(saved_image_path),
+        file_size_bytes=os.path.getsize(saved_image_path) if os.path.exists(saved_image_path) else 0,
+        storage_path=saved_image_path,
+        upload_source=scan_source,
+        timestamp_ms=int(time.time() * 1000)
+    )
+
     scan_result = ScanOrchestrator.run_medicine_scan(
         image_input=saved_image_path,
         provider_name=provider,
@@ -148,7 +158,8 @@ def process_scan():
         google_vision_key=gv_key,
         gemini_api_key=gemini_key,
         barcode_hint=barcode_hint,
-        debug_mode=debug_mode
+        debug_mode=debug_mode,
+        file_metadata=tech_metadata
     )
 
     if not scan_result.get('success'):
@@ -253,6 +264,14 @@ def confirm_scan():
             'success': False,
             'error': f"'{name}' is an uploaded filename or technical identifier, not a valid medicine name. Please enter the actual medicine name."
         }), 400
+
+    # Assert medical field provenance if provided
+    for prov_key in ('provenance', 'source', 'name_provenance'):
+        if data.get(prov_key):
+            try:
+                MedicineFieldValidator.assert_medical_field_provenance(data.get(prov_key))
+            except ValueError as e:
+                return jsonify({'success': False, 'error': str(e)}), 400
 
     valid_name = MedicineFieldValidator.validate_medicine_name(name)
     if not valid_name:

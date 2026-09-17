@@ -130,25 +130,47 @@
        ========================================================================== */
     function initClipboardPaste() {
         window.addEventListener('paste', (e) => {
-            if (!e.clipboardData || !e.clipboardData.items) return;
+            // Ignore paste if user is typing in an input, textarea, or contenteditable
+            const targetTag = e.target?.tagName?.toLowerCase();
+            if (targetTag === 'input' || targetTag === 'textarea' || e.target?.isContentEditable) {
+                return;
+            }
 
+            if (!e.clipboardData) return;
+
+            console.log('[Scanner] CLIPBOARD: Paste event received');
+            let imageFound = false;
             const items = e.clipboardData.items;
-            for (let i = 0; i < items.length; i++) {
-                if (items[i].type.indexOf('image') !== -1) {
-                    const blob = items[i].getAsFile();
-                    if (blob) {
-                        const filename = `clipboard_${Date.now()}.png`;
-                        const file = new File([blob], filename, { type: blob.type });
-                        handleSelectedFile(file);
 
-                        // Trigger Toast feedback
-                        const toastEl = document.getElementById('pasteToast');
-                        if (toastEl && window.bootstrap) {
-                            const toast = new bootstrap.Toast(toastEl, { delay: 3500 });
-                            toast.show();
+            if (items && items.length > 0) {
+                for (let i = 0; i < items.length; i++) {
+                    const item = items[i];
+                    if (item.type.startsWith('image/')) {
+                        const blob = item.getAsFile();
+                        if (blob) {
+                            imageFound = true;
+                            const filename = `clipboard_${Date.now()}.png`;
+                            const file = new File([blob], filename, { type: blob.type || 'image/png' });
+                            console.log(`[Scanner] CLIPBOARD: Extracted image blob (${blob.size} bytes, type: ${blob.type})`);
+                            handleSelectedFile(file);
+
+                            const toastEl = document.getElementById('pasteToast');
+                            if (toastEl && window.bootstrap) {
+                                const toast = new bootstrap.Toast(toastEl, { delay: 3500 });
+                                toast.show();
+                            }
+                            break;
                         }
-                        break;
                     }
+                }
+            }
+
+            // If no image blob was found, inspect text data (e.g. Copy Image Address was used)
+            if (!imageFound) {
+                const pastedText = (e.clipboardData.getData('text/plain') || '').trim();
+                if (/^(?:https?:\/\/|www\.|data:image\/|[a-z0-9]+:\/\/)/i.test(pastedText) || pastedText.includes('://')) {
+                    console.warn('[Scanner] CLIPBOARD: URL detected instead of image data');
+                    showScanError("No image data was found in the clipboard. Use 'Copy Image' instead of 'Copy Image Address', or upload the image directly.");
                 }
             }
         });
@@ -158,6 +180,7 @@
             btnPaste.addEventListener('click', async () => {
                 try {
                     if (navigator.clipboard && navigator.clipboard.read) {
+                        console.log('[Scanner] CLIPBOARD: Reading clipboard via Permissions API');
                         const clipboardItems = await navigator.clipboard.read();
                         let found = false;
                         for (const item of clipboardItems) {
@@ -165,6 +188,7 @@
                                 if (type.startsWith('image/')) {
                                     const blob = await item.getType(type);
                                     const file = new File([blob], `pasted_${Date.now()}.png`, { type });
+                                    console.log(`[Scanner] CLIPBOARD: Read image item (${blob.size} bytes, type: ${type})`);
                                     handleSelectedFile(file);
                                     found = true;
                                     break;
@@ -173,13 +197,24 @@
                             if (found) break;
                         }
                         if (!found) {
-                            alert('No image found in clipboard. You can also copy an image and press Ctrl+V directly.');
+                            // Check if text is a URL
+                            let textContent = '';
+                            try {
+                                textContent = (await navigator.clipboard.readText() || '').trim();
+                            } catch (_) {}
+
+                            if (/^(?:https?:\/\/|www\.|data:image\/|[a-z0-9]+:\/\/)/i.test(textContent) || textContent.includes('://')) {
+                                showScanError("No image data was found in the clipboard. Use 'Copy Image' instead of 'Copy Image Address', or upload the image directly.");
+                            } else {
+                                alert("No image found in clipboard. Use 'Copy Image' (not 'Copy Image Address') or press Ctrl+V directly.");
+                            }
                         }
                     } else {
                         alert('Press Ctrl + V (or Cmd + V) anywhere to paste your copied medicine image.');
                     }
                 } catch (err) {
-                    alert('Clipboard access prompt dismissed or unsupported. Press Ctrl + V directly on this page to paste your image.');
+                    console.warn('[Scanner] CLIPBOARD: Access error:', err);
+                    alert("Clipboard access prompt dismissed or unsupported. Press Ctrl + V directly on this page to paste your image. (Tip: Use 'Copy Image', not 'Copy Image Address')");
                 }
             });
         }
@@ -295,6 +330,7 @@
         }
 
         hideScanError();
+        resetVerificationForm();
         currentFile = file;
 
         // Cleanup old object URL to prevent memory leaks
@@ -381,6 +417,7 @@
         document.getElementById('dropZoneContainer')?.classList.remove('d-none');
         document.getElementById('qualityWarningBox')?.classList.add('d-none');
         hideScanningProgress();
+        resetVerificationForm();
     }
 
     /* ==========================================================================
@@ -724,20 +761,117 @@
         const s = str.trim().toLowerCase();
         if (s.length < 2) return true;
 
-        const whitelist = ['dolo 650', 'crocin 500', 'crocin 650', 'vitamin b12', 'vitamin d3', 'augmentin 625', 'calpol 250', 'calpol 500', 'telma 40', 'pan 40'];
+        const whitelist = [
+            'dolo 650', 'crocin 500', 'crocin 650', 'vitamin b12', 'vitamin d3',
+            'augmentin 625', 'augmentin 625 duo', 'calpol 250', 'calpol 500', 'calpol 650',
+            'telma 40', 'telma 80', 'pan 40', 'pan 20', 'glycomet 500', 'azithral 500',
+            'allegra 120', 'allegra 180', 'ecosprin 75', 'ecosprin 150', 'paracetamol 650',
+            'paracetamol 500', 'amoxicillin 250', 'amoxicillin 500', 'atorva 10', 'atorva 20'
+        ];
         if (whitelist.some(w => s.includes(w))) return false;
 
-        const placeholders = ['unknown', 'not found', 'not available', 'unavailable', 'scanned medicine', 'packaging_photo', 'photo', 'image', 'picture', 'file', 'null', 'none'];
+        // Web URLs & Data URIs (e.g. copied image address)
+        if (/^(?:https?:\/\/|www\.|data:image\/|[a-z0-9]+:\/\/)/i.test(s) || s.includes('://')) return true;
+
+        const placeholders = [
+            'unknown', 'not found', 'not available', 'unavailable', 'scanned medicine',
+            'scanned_medicine', 'packaging_photo', 'packaging photo', 'photo', 'image',
+            'picture', 'file', 'null', 'none', 'undefined', 'n/a', 'na', 'unreadable',
+            'blurred', 'test', 'sample', 'dummy'
+        ];
         if (placeholders.includes(s)) return true;
 
-        if (/\.(png|jpe?g|webp|gif|bmp|pdf)$/i.test(s)) return true;
-        if (/^(pasted?|clipboard)[_\-\s]?\d+/i.test(s)) return true;
-        if (/^(img|dsc|dscn|pxl|wp|vid|screenshot|screen_shot|photo)[_\-\s]?\d+/i.test(s)) return true;
-        if (/^(blob|upload|file|image|temp|api_scan|scan)[_\-\s]?[a-f0-9]+/i.test(s)) return true;
+        // Any file extension
+        if (/\.(png|jpe?g|webp|gif|bmp|pdf|tiff?|heic|svg)$/i.test(s)) return true;
+
+        // Technical prefixes followed by ANY characters (alphanumeric, hex, etc.) or nothing at all
+        if (/^(?:pasted?|clipboard|screenshot|screen_shot|camera|cam|cropped?|upload(?:ed)?|blob|scan(?:ned)?|img|dsc|dscn|pxl|wp|vid|file|image|photo|temp|captur(?:e|ed))(?:[_\-\s.].*|$)/i.test(s)) {
+            return true;
+        }
+
+        // UUID or raw 32-hex
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{32}$/i.test(s)) return true;
+
+        // Long numeric timestamp (10+ digits, e.g. 1789662323079)
         if (/^\d{10,16}$/.test(s)) return true;
-        if (/\b\d{10,16}\b/.test(s) && (s.includes('paste') || s.includes('img') || s.includes('dsc'))) return true;
+
+        // Combined timestamp with technical word
+        if (/\b\d{10,16}\b/.test(s) && /(paste|clipboard|img|dsc|photo|upload|scan)/i.test(s)) return true;
 
         return false;
+    }
+
+    function validateExtractedMedicalField(val, evidence, fieldName) {
+        if (!val || typeof val !== 'string') return null;
+        const clean = val.trim();
+        if (clean.length < 2) return null;
+
+        if (isTechnicalIdentifier(clean)) {
+            console.warn(`[Scanner] FORM POPULATION: Rejected technical identifier for '${fieldName}': '${clean}'`);
+            return null;
+        }
+
+        if (evidence) {
+            const source = (evidence.source || '').toLowerCase().trim();
+            const invalidSources = ['filename', 'file_metadata', 'upload_id', 'temp_path', 'request_id', 'synthetic', 'url', 'clipboard_url'];
+            if (invalidSources.includes(source) || invalidSources.some(s => source.includes(s))) {
+                console.warn(`[Scanner] FORM POPULATION: Rejected '${fieldName}' due to invalid provenance source '${source}'`);
+                return null;
+            }
+        }
+
+        return clean;
+    }
+
+    function resetVerificationForm() {
+        console.log('[Scanner] FORM: Resetting verification form state');
+        const form = document.getElementById('verificationForm');
+        if (form) form.reset();
+
+        const fieldIds = [
+            'medName', 'medGeneric', 'medBrand', 'medManufacturer', 'medMarketedBy',
+            'medDosage', 'medCategory', 'medForm', 'medBatch', 'medMfgDate',
+            'medExpDate', 'medMrp', 'medPackSize', 'medComposition', 'medStorage',
+            'medQty', 'medImagePath', 'medScanId'
+        ];
+        fieldIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.value = '';
+                el.classList.remove('is-invalid', 'is-valid');
+            }
+        });
+
+        const medNameInput = document.getElementById('medName');
+        if (medNameInput) medNameInput.placeholder = 'e.g. Dolo 650';
+        const medBrandInput = document.getElementById('medBrand');
+        if (medBrandInput) medBrandInput.placeholder = 'e.g. Dolo (optional)';
+
+        const scoreEl = document.getElementById('confidenceScoreDisplay');
+        const barEl = document.getElementById('confidenceProgressBar');
+        const ratingLabel = document.getElementById('confidenceRatingLabel');
+        if (scoreEl) scoreEl.textContent = '0%';
+        if (barEl) {
+            barEl.style.width = '0%';
+            barEl.className = 'progress-bar bg-secondary';
+        }
+        if (ratingLabel) ratingLabel.textContent = 'Awaiting Scan Analysis';
+
+        const badgeIds = [
+            'confBadgeName', 'confBadgeBrand', 'confBadgeGeneric', 'confBadgeDosage',
+            'confBadgeCategory', 'confBadgeMfg', 'confBadgeBatch', 'confBadgeExpiry',
+            'confBadgeMrp', 'confBadgePackSize'
+        ];
+        badgeIds.forEach(id => {
+            const badge = document.getElementById(id);
+            if (badge) {
+                badge.className = 'badge bg-secondary';
+                badge.textContent = '0%';
+            }
+        });
+
+        document.getElementById('nameUnreadableAlert')?.classList.add('d-none');
+        document.getElementById('expiryUnreadableAlert')?.classList.add('d-none');
     }
 
     function initVerificationForm() {
@@ -786,8 +920,12 @@
 
     function populateVerificationForm(res) {
         const data = res.extracted_data || {};
+        const medObj = res.medicine || {};
         const confidences = res.field_confidences || {};
         const overallConf = res.confidence || 0;
+        const evidenceMap = res.field_evidence || res.evidence || {};
+
+        console.log(`[Scanner] FORM POPULATION: Starting form population with overall confidence ${overallConf}%`);
 
         // Overall Score Display
         const scoreEl = document.getElementById('confidenceScoreDisplay');
@@ -803,38 +941,52 @@
             ratingLabel.textContent = overallConf >= 80 ? 'High Confidence' : overallConf >= 60 ? 'Moderate Confidence — Please verify' : 'Low Confidence — Review needed';
         }
 
-        // Validate medical fields against filename leakage and technical identifiers
-        const rawName = data.name || data.medicine_name;
-        const validName = isTechnicalIdentifier(rawName) ? null : rawName;
-        const rawBrand = data.brand_name;
-        const validBrand = isTechnicalIdentifier(rawBrand) ? null : rawBrand;
-        const rawGeneric = data.generic_name;
-        const validGeneric = isTechnicalIdentifier(rawGeneric) ? null : rawGeneric;
+        // Validate medical fields against filename leakage, technical identifiers, and invalid provenance
+        const rawName = data.name || data.medicine_name || medObj.medicine_name || medObj.name;
+        const validName = validateExtractedMedicalField(rawName, evidenceMap.medicine_name || evidenceMap.name, 'medicine_name');
+
+        const rawBrand = data.brand_name || data.brand || medObj.brand_name;
+        const validBrand = validateExtractedMedicalField(rawBrand, evidenceMap.brand_name, 'brand_name');
+
+        const rawGeneric = data.generic_name || medObj.generic_name;
+        const validGeneric = validateExtractedMedicalField(rawGeneric, evidenceMap.generic_name, 'generic_name');
+
+        const rawMfg = data.manufacturer || medObj.manufacturer;
+        const validMfg = validateExtractedMedicalField(rawMfg, evidenceMap.manufacturer, 'manufacturer');
+
+        const rawMarketed = data.marketed_by || medObj.marketer || medObj.marketed_by;
+        const validMarketed = validateExtractedMedicalField(rawMarketed, evidenceMap.marketed_by, 'marketed_by');
+
+        const rawBatch = data.batch_number || medObj.batch_number;
+        const validBatch = validateExtractedMedicalField(rawBatch, evidenceMap.batch_number, 'batch_number');
+
+        console.log(`[Scanner] FORM POPULATION: Verified fields: name='${validName || ''}', brand='${validBrand || ''}', generic='${validGeneric || ''}'`);
 
         // Populate Form Fields - Never fall back to uploaded filename or technical ID
         setFieldValue('medName', validName || '');
         setFieldValue('medGeneric', validGeneric || '');
         setFieldValue('medBrand', validBrand || '');
-        setFieldValue('medManufacturer', isTechnicalIdentifier(data.manufacturer) ? '' : (data.manufacturer || ''));
-        setFieldValue('medMarketedBy', isTechnicalIdentifier(data.marketed_by) ? '' : (data.marketed_by || ''));
-        setFieldValue('medDosage', isTechnicalIdentifier(data.dosage) ? '' : (data.dosage || ''));
+        setFieldValue('medManufacturer', validMfg || '');
+        setFieldValue('medMarketedBy', validMarketed || '');
+        setFieldValue('medDosage', isTechnicalIdentifier(data.dosage || medObj.dosage) ? '' : (data.dosage || medObj.dosage || ''));
         setFieldValue('medCategory', (data.category && !isTechnicalIdentifier(data.category)) ? data.category.toLowerCase() : '');
-        setFieldValue('medForm', (data.form && !isTechnicalIdentifier(data.form)) ? data.form : '');
-        setFieldValue('medBatch', isTechnicalIdentifier(data.batch_number) ? '' : (data.batch_number || ''));
-        setFieldValue('medMfgDate', data.manufacturing_date || '');
-        setFieldValue('medExpDate', data.expiry_date || '');
-        setFieldValue('medMrp', data.mrp || '');
-        setFieldValue('medPackSize', data.pack_size || '');
+        setFieldValue('medForm', (data.form && !isTechnicalIdentifier(data.form)) ? data.form : (medObj.dosage_form || ''));
+        setFieldValue('medBatch', validBatch || '');
+        setFieldValue('medMfgDate', data.manufacturing_date || medObj.manufacturing_date || '');
+        setFieldValue('medExpDate', data.expiry_date || medObj.expiry_date || '');
+        setFieldValue('medMrp', data.mrp || medObj.mrp || '');
+        setFieldValue('medPackSize', data.pack_size || medObj.pack_size || '');
         
         let compText = '';
-        if (typeof data.composition === 'string') {
-            compText = data.composition;
-        } else if (Array.isArray(data.composition)) {
-            compText = data.composition.map(c => typeof c === 'object' ? `${c.ingredient || ''} ${c.strength || ''}`.trim() : c).filter(Boolean).join(', ');
+        const compData = data.composition || medObj.composition;
+        if (typeof compData === 'string') {
+            compText = compData;
+        } else if (Array.isArray(compData)) {
+            compText = compData.map(c => typeof c === 'object' ? `${c.ingredient || ''} ${c.strength || ''}`.trim() : c).filter(Boolean).join(', ');
         }
         setFieldValue('medComposition', compText);
 
-        setFieldValue('medStorage', data.storage_condition || '');
+        setFieldValue('medStorage', data.storage_condition || medObj.storage_condition || '');
         setFieldValue('medQty', data.quantity || '');
 
         // Unreadable / Missing Medicine Name Alert (Section 24 requirement)
@@ -843,12 +995,14 @@
         if (!validName) {
             if (nameAlert) nameAlert.classList.remove('d-none');
             if (medNameInput) {
+                medNameInput.value = '';
                 medNameInput.placeholder = 'Not reliably detected — Please enter manually';
                 medNameInput.classList.add('is-invalid');
             }
         } else {
             if (nameAlert) nameAlert.classList.add('d-none');
             if (medNameInput) {
+                medNameInput.value = validName;
                 medNameInput.placeholder = 'e.g. Dolo 650';
                 medNameInput.classList.remove('is-invalid');
             }
@@ -856,6 +1010,7 @@
 
         const medBrandInput = document.getElementById('medBrand');
         if (medBrandInput) {
+            medBrandInput.value = validBrand || '';
             medBrandInput.placeholder = validBrand ? 'e.g. Dolo' : 'Not reliably detected (optional)';
         }
 
@@ -869,8 +1024,8 @@
         applyFieldConfidence('confBadgeGeneric', 'medGeneric', validGeneric ? confidences.generic_name : 0);
         applyFieldConfidence('confBadgeDosage', 'medDosage', confidences.dosage || confidences.strength);
         applyFieldConfidence('confBadgeCategory', 'medCategory', confidences.category);
-        applyFieldConfidence('confBadgeMfg', 'medManufacturer', confidences.manufacturer);
-        applyFieldConfidence('confBadgeBatch', 'medBatch', confidences.batch_number);
+        applyFieldConfidence('confBadgeMfg', 'medManufacturer', validMfg ? confidences.manufacturer : 0);
+        applyFieldConfidence('confBadgeBatch', 'medBatch', validBatch ? confidences.batch_number : 0);
         applyFieldConfidence('confBadgeExpiry', 'medExpDate', confidences.expiry_date);
         applyFieldConfidence('confBadgeMrp', 'medMrp', confidences.mrp);
         applyFieldConfidence('confBadgePackSize', 'medPackSize', confidences.pack_size);

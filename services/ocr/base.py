@@ -18,6 +18,40 @@ from typing import Any, Dict, List, Optional
 # ---------------------------------------------------------------------------
 
 @dataclass
+class TechnicalFileMetadata:
+    """
+    Technical file metadata strictly isolated from medical information.
+    A filename is technical metadata; an image is evidence.
+    Technical metadata must NEVER enter medical fields.
+    """
+    filename: Optional[str] = None
+    mime_type: Optional[str] = None
+    file_size_bytes: int = 0
+    storage_path: Optional[str] = None
+    upload_source: str = 'FILE_UPLOAD'
+    timestamp_ms: Optional[int] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            'filename': self.filename,
+            'mime_type': self.mime_type,
+            'file_size_bytes': self.file_size_bytes,
+            'storage_path': self.storage_path,
+            'upload_source': self.upload_source,
+            'timestamp_ms': self.timestamp_ms,
+        }
+
+
+@dataclass
+class ScanInput:
+    """Standardized input payload for scan orchestration."""
+    image_bytes: bytes
+    metadata: TechnicalFileMetadata = field(default_factory=TechnicalFileMetadata)
+    rotation_angle: int = 0
+    barcode_hint: Optional[str] = None
+
+
+@dataclass
 class BoundingBox:
     """Normalised bounding box (0-1 coordinates relative to image size)."""
     x: float        # left edge, 0 = leftmost pixel
@@ -169,6 +203,16 @@ class FieldEvidence:
         }
 
 
+def assert_medical_field_provenance(field_or_source: Any) -> bool:
+    """
+    Ensures that medical evidence originates strictly from visual OCR,
+    vision models, barcodes, expert rules, verified users, or trusted databases.
+    Raises ValueError if provenance is invalid, technical, or derived from filenames.
+    """
+    from services.medicine_field_validator import MedicineFieldValidator
+    return MedicineFieldValidator.assert_medical_field_provenance(field_or_source)
+
+
 # ---------------------------------------------------------------------------
 # Medicine extraction result (output of full pipeline)
 # ---------------------------------------------------------------------------
@@ -253,8 +297,15 @@ class MedicineExtractionResult:
           "verification": { "required": true, "fields_needing_review": [ ... ] }
         }
         """
+        from services.medicine_field_validator import MedicineFieldValidator
+
         def _val(ev: Optional[FieldEvidence]) -> Optional[str]:
-            return str(ev.value) if (ev and ev.value is not None) else None
+            if not ev or ev.value is None:
+                return None
+            val_str = str(ev.value).strip()
+            if MedicineFieldValidator.is_technical_identifier(val_str):
+                return None
+            return val_str
 
         # Build active_ingredients list
         active_ing = []

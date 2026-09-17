@@ -22,29 +22,42 @@ from database import db
 from models.medicine import Medicine
 from models.scan import ScanRecord
 from models.field_evidence import MedicineFieldEvidence
+from services.ocr.base import (
+    TechnicalFileMetadata, ScanInput, MedicineExtractionResult,
+    FieldEvidence, assert_medical_field_provenance
+)
 from services.medicine_field_validator import MedicineFieldValidator
 from services.scan_orchestrator import ScanOrchestrator
 from services.knowledge_service import KnowledgeService
 from scripts.validate_medicine_records import audit_medicine_records
 
 
-# 9 Filename patterns required by specification plus common variants
+# Filename patterns required by specification plus alphanumeric, URL, and clipboard variants
 SUSPICIOUS_FILENAMES = [
     "pasted_1789662323079.png",
     "pasted_123456.png",
+    "pasted_XXXXXXXX",
+    "pasted_XXXXXXXX.png",
+    "pasted_abc123",
+    "pasted",
     "IMG_20260917_203011.jpg",
     "DSC_1001.jpg",
     "Screenshot_2026.png",
     "blob_938493.png",
     "upload_123.png",
+    "upload_bar",
     "medicine_photo.jpg",
     "photo.png",
     # Additional common upload patterns
     "pasted_1789662323079",
+    "clipboard_foo",
+    "clipboard_123.png",
+    "clipboard",
     "IMG_0001",
     "DSC00123.jpeg",
     "screenshot 2026-09-17",
     "blob:http://localhost/550e8400-e29b-41d4-a716-446655440000",
+    "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_abc",
     "1789662323079",
     "550e8400-e29b-41d4-a716-446655440000",
     "scan_20260917_123456.webp",
@@ -139,7 +152,7 @@ class TestFilenameRejection:
 
         # File metadata holds the filename strictly for display/audit
         file_meta = result.get('file_metadata', {})
-        assert file_meta.get('original_filename') == "pasted_1789662323079.png"
+        assert file_meta.get('filename') == "pasted_1789662323079.png" or file_meta.get('original_filename') == "pasted_1789662323079.png"
 
     def test_knowledge_service_rejects_filename_candidates(self, app):
         """Verify KnowledgeService returns [] on filenames without executing DB lookups."""
@@ -201,6 +214,103 @@ class TestFilenameRejection:
         with app.app_context():
             med = Medicine.query.filter_by(name='IMG_20260917_203011.jpg').first()
             assert med is None
+
+    @pytest.mark.parametrize("invalid_source", [
+        'filename', 'file_metadata', 'upload_id', 'temp_path', 'request_id', 'synthetic', 'url', 'clipboard_url'
+    ])
+    def test_assert_medical_field_provenance_rejects_invalid_sources(self, invalid_source):
+        """Verify that assert_medical_field_provenance raises ValueError for technical/filename sources."""
+        with pytest.raises(ValueError) as excinfo:
+            assert_medical_field_provenance(invalid_source)
+        assert "Uploaded filenames" in str(excinfo.value) or "Invalid medical field provenance" in str(excinfo.value)
+
+        # Also test with a FieldEvidence object
+        fe = FieldEvidence(field_name='medicine_name', value='Dolo 650', source=invalid_source)
+        with pytest.raises(ValueError):
+            assert_medical_field_provenance(fe)
+
+    @pytest.mark.parametrize("valid_source", [
+        'ocr', 'vision', 'barcode', 'rules', 'user', 'trusted_database'
+    ])
+    def test_assert_medical_field_provenance_accepts_valid_sources(self, valid_source):
+        """Verify that assert_medical_field_provenance permits genuine OCR and clinical sources."""
+        assert assert_medical_field_provenance(valid_source) is True
+        fe = FieldEvidence(field_name='medicine_name', value='Dolo 650', source=valid_source)
+        assert assert_medical_field_provenance(fe) is True
+
+    def test_sanitize_medicine_extraction_result_cleans_fields_and_provenance(self):
+        """Verify sanitize_medicine_extraction_result resets technical identifiers and bad provenance."""
+        result = MedicineExtractionResult(
+            medicine_name=FieldEvidence(field_name='medicine_name', value='pasted_XXXXXXXX', source='ocr', confidence=0.85),
+            brand_name=FieldEvidence(field_name='brand_name', value='Dolo 650', source='filename', confidence=0.90),
+            generic_name=FieldEvidence(field_name='generic_name', value='Paracetamol', source='ocr', confidence=0.95),
+            batch_number=FieldEvidence(field_name='batch_number', value='https://example.com/pack.png', source='vision', confidence=0.8)
+        )
+
+        sanitized = MedicineFieldValidator.sanitize_medicine_extraction_result(result)
+        assert sanitized.medicine_name.value is None
+        assert sanitized.medicine_name.status == 'NOT_READABLE'
+        assert sanitized.medicine_name.confidence == 0.0
+
+        assert sanitized.brand_name.value is None
+        assert sanitized.brand_name.status == 'NOT_READABLE'
+
+        assert sanitized.generic_name.value == 'Paracetamol'
+        assert sanitized.generic_name.confidence == 0.95
+
+        assert sanitized.batch_number.value is None
+        assert sanitized.batch_number.status == 'NOT_READABLE'
+
+        assert 'medicine_name' in sanitized.fields_needing_review
+        assert 'brand_name' in sanitized.fields_needing_review
+
+    def test_to_structured_dict_sanitizes_technical_identifiers(self):
+        """Verify to_structured_dict will never return technical identifiers even without pre-sanitization."""
+        result = MedicineExtractionResult(
+            medicine_name=FieldEvidence(field_name='medicine_name', value='pasted_1789662323079', source='ocr', confidence=0.99),
+            brand_name=FieldEvidence(field_name='brand_name', value='pasted_XXXXXXXX', source='ocr', confidence=0.88),
+            generic_name=FieldEvidence(field_name='generic_name', value='Amoxicillin', source='ocr', confidence=0.92)
+        )
+
+        structured = result.to_structured_dict()
+        assert structured['medicine']['medicine_name'] is None
+        assert structured['medicine']['brand_name'] is None
+        assert structured['medicine']['generic_name'] == 'Amoxicillin'
+
+    def test_scan_input_with_technical_file_metadata(self):
+        """Verify ScanOrchestrator accepts ScanInput and isolates TechnicalFileMetadata."""
+        dummy_img = create_dummy_image()
+        tech_meta = TechnicalFileMetadata(
+            filename="pasted_XXXXXXXX.png",
+            mime_type="image/png",
+            file_size_bytes=1024,
+            upload_source="CLIPBOARD_PASTE",
+            timestamp_ms=1789662323079
+        )
+        scan_input = ScanInput(
+            image_bytes=dummy_img.getvalue(),
+            metadata=tech_meta
+        )
+
+        result = ScanOrchestrator.run_medicine_scan(image_input=scan_input)
+        assert result['success'] is True
+        assert result['medicine']['medicine_name'] is None
+        assert result['file_metadata']['filename'] == "pasted_XXXXXXXX.png"
+        assert result['file_metadata']['upload_source'] == "CLIPBOARD_PASTE"
+        assert result['file_metadata']['timestamp_ms'] == 1789662323079
+
+    def test_scanner_confirm_endpoint_blocks_invalid_provenance(self, auth_client):
+        """Verify POST /scanner/confirm rejects payload when provenance indicates filename."""
+        payload = {
+            'name': 'Dolo 650',
+            'expiry_date': '2027-12-31',
+            'provenance': 'filename'
+        }
+        resp = auth_client.post('/scanner/confirm', json=payload)
+        assert resp.status_code == 400
+        data = resp.get_json()
+        assert data['success'] is False
+        assert "provenance" in data['error'].lower() or "filenames" in data['error'].lower()
 
     def test_retroactive_audit_script_identifies_and_fixes_records(self, app, test_user):
         """Verify scripts/validate_medicine_records.py flags and repairs contaminated records."""

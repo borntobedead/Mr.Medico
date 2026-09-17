@@ -10,13 +10,18 @@ class MedicineFieldValidator:
     while preserving genuine pharmaceutical names that contain numbers (e.g. Dolo 650, Vitamin B12).
     """
 
-    # Obvious technical filename and upload prefix patterns
+    # Technical prefix patterns catching filenames, device tags, timestamps, and placeholders
     TECHNICAL_PREFIX_PATTERNS = [
-        re.compile(r'^(?:pasted?|clipboard)[_\-\s]?\d+', re.IGNORECASE),
-        re.compile(r'^(?:img|dsc|dscn|pxl|wp|vid|screenshot|screen_shot|photo)[_\-\s]?\d+', re.IGNORECASE),
-        re.compile(r'^(?:blob|upload|file|image|temp|api_scan|scan)[_\-\s]?[a-f0-9]+', re.IGNORECASE),
+        re.compile(r'^(?:pasted?|clipboard|screenshot|screen_shot|camera|cam|cropped?|upload(?:ed)?|blob|scan(?:ned)?|img|dsc|dscn|pxl|wp|vid|file|image|photo|temp|captur(?:e|ed))(?:[_\-\s.].*|$)', re.IGNORECASE),
         re.compile(r'^(?:medicine_photo|camera_photo|packaging_photo|captured_image)', re.IGNORECASE),
     ]
+
+    # Web URLs & Data URIs (e.g. copied image address)
+    URL_PATTERN = re.compile(r'^(?:https?://|www\.|data:image/|[a-z0-9]+://)', re.IGNORECASE)
+
+    # Valid and invalid provenance sources
+    VALID_PROVENANCE_SOURCES = {'ocr', 'vision', 'barcode', 'rules', 'user', 'trusted_database'}
+    INVALID_PROVENANCE_SOURCES = {'filename', 'file_metadata', 'upload_id', 'temp_path', 'request_id', 'synthetic', 'url', 'clipboard_url'}
 
     # File extensions
     FILE_EXTENSION_PATTERN = re.compile(
@@ -71,6 +76,10 @@ class MedicineFieldValidator:
         for known in cls.KNOWN_NUMBERED_MEDICINES:
             if known in lower_val:
                 return False
+
+        # 0. Reject URLs / Web addresses / Data URIs (e.g. copied image address)
+        if cls.URL_PATTERN.search(val) or '://' in val:
+            return True
 
         # 1. Exact placeholder match
         if lower_val in cls.GENERIC_PLACEHOLDERS:
@@ -269,3 +278,85 @@ class MedicineFieldValidator:
                 sanitized['brand'] = None
 
         return sanitized
+
+    @classmethod
+    def assert_medical_field_provenance(cls, field_or_source: Any) -> bool:
+        """
+        Asserts that the evidence source of a medical field is valid and strictly
+        not derived from filename, technical metadata, or upload identifiers.
+        Raises ValueError if invalid.
+        """
+        source = ''
+        if hasattr(field_or_source, 'source'):
+            source = getattr(field_or_source, 'source') or ''
+        elif isinstance(field_or_source, dict):
+            source = field_or_source.get('source') or ''
+        elif isinstance(field_or_source, str):
+            source = field_or_source
+        else:
+            source = str(field_or_source or '')
+
+        src_lower = source.strip().lower()
+        if not src_lower:
+            return True
+
+        if src_lower in cls.INVALID_PROVENANCE_SOURCES or any(bad in src_lower for bad in cls.INVALID_PROVENANCE_SOURCES):
+            raise ValueError(
+                f"Invalid medical field provenance: '{source}'. "
+                "Uploaded filenames, URLs, and file metadata must NEVER be used as medical evidence."
+            )
+
+        if not any(good in src_lower for good in cls.VALID_PROVENANCE_SOURCES):
+            raise ValueError(
+                f"Unrecognized medical field provenance: '{source}'. "
+                f"Must be one of {sorted(cls.VALID_PROVENANCE_SOURCES)}."
+            )
+
+        return True
+
+    @classmethod
+    def sanitize_medicine_extraction_result(cls, result: Any) -> Any:
+        """
+        Sanitizes all FieldEvidence objects inside a MedicineExtractionResult.
+        If any field has an invalid value (technical identifier) or invalid provenance:
+        - value is set to None
+        - status is set to 'NOT_READABLE'
+        - reason is set to 'Rejected technical identifier or invalid provenance'
+        - confidence is set to 0.0
+        - if medicine_name or brand_name, added to fields_needing_review
+        """
+        if not result or not hasattr(result, 'all_field_evidences'):
+            return result
+
+        for ev in result.all_field_evidences():
+            if not ev:
+                continue
+
+            is_invalid = False
+            rejection_reason = ''
+
+            # Check provenance
+            try:
+                cls.assert_medical_field_provenance(ev)
+            except ValueError as e:
+                is_invalid = True
+                rejection_reason = str(e)
+
+            # Check value
+            if not is_invalid and ev.value:
+                if cls.is_technical_identifier(str(ev.value)):
+                    is_invalid = True
+                    rejection_reason = f"Rejected technical identifier: '{ev.value}'"
+
+            if is_invalid:
+                ev.value = None
+                ev.status = 'NOT_READABLE'
+                ev.reason = rejection_reason or 'Rejected technical identifier or invalid provenance'
+                ev.confidence = 0.0
+
+                if ev.field_name in ('medicine_name', 'brand_name', 'name'):
+                    if hasattr(result, 'fields_needing_review') and ev.field_name not in result.fields_needing_review:
+                        result.fields_needing_review.append(ev.field_name)
+
+        return result
+
